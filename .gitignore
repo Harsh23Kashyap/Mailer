@@ -1,0 +1,18 @@
+# Environment variables
+variables.env
+
+# Python logs and cache
+__pycache__/
+*.pyc
+sent.log
+pending.log
+
+# User data
+professors.csv
+jobs.csv
+
+# IDE settings
+.vscode/
+.cursor/
+.idea/
+.DS_Store
