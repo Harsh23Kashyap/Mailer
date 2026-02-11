@@ -5,14 +5,43 @@ A multi-mode automated email script for research internships and job application
 
 ---
 
-## Setup Guide
+## Setup Guide 
 
-### 1. Environment Configuration
-Create a file named `variables.env` in the root directory (this file is ignored by git for security). Use the following format:
+You only need to touch **two files**:
+- `user/config.py` → change the **email text** and **auto-continue** behavior
+- `data/jobs.csv` → change the **list of people / jobs**
+
+Everything else is code. You don’t need to edit other files.
+
+### 1. Where to run commands
+
+1. Open a terminal.
+2. Go to the `Mailer` folder (the one that contains `send_email.py`):
+
+```bash
+cd /path/to/Mailer
+
+# Example on Mac if you unzipped/cloned into Downloads:
+cd ~/Downloads/Mailer
+```
+
+3. Install the Python packages (run this once) from inside the `Mailer` folder:
+
+```bash
+pip install -r requirements.txt
+# or
+pip3 install -r requirements.txt
+```
+
+All commands below assume you are **inside** the `Mailer` folder.
+
+### 2. Basic configuration (your email + resume link)
+
+Simplest option: use the `variables.env` file in the **Mailer** folder (`Mailer/variables.env`) with this format:
 
 ```env
 SENDER_EMAIL=your.email@gmail.com
-APP_PASSWORD=your_16_char_app_password
+PASSWORD_EMAIL=your_gmail_password_for_ui_login
 RESUME_LINK=https://link-to-your-resume.pdf
 ```
 
@@ -21,35 +50,19 @@ This is your standard Gmail address.
 - Use an established account you normally use.
 - **Note:** Older accounts have a better reputation with spam filters.
 
-### 3. Generating your APP_PASSWORD (CRITICAL)
-This is **NOT** your regular Gmail password. You must generate a unique 16-character code.
+### 3. About passwords (UI automation)
+This automation logs in via the Gmail web UI, so it uses your **regular Gmail password** (`PASSWORD_EMAIL`) and may require OTP/verification.
 
 #### ✅ Prerequisites
 *   You must have a Google account.
-*   **2-Step Verification** must be enabled.
-
-#### 🔐 Enable 2-Step Verification
-1.  Go to: [Google Security Settings](https://myaccount.google.com/security)
-2.  Under “Signing in to Google”, turn **ON** 2-Step Verification.
-3.  Complete the setup (phone or authenticator).
-*⚠️ You cannot create app passwords without this.*
-
-#### 🔑 Create the App Password
-1.  Go to: [App Passwords](https://myaccount.google.com/apppasswords)
-2.  Sign in if prompted.
-3.  **Select App:** Mail
-4.  **Select Device:** Other (Custom) -> Name it something like "Research SMTP".
-5.  Click **Generate**.
-6.  Google will show a 16-character password (e.g., `abcd efgh ijkl mnop`).
-7.  **Remove the spaces** and paste it into your `variables.env` file.
-*⚠️ Save this somewhere safe — Google will NOT show it again.*
+*   You may be asked for OTP/verification during login.
 
 ---
 
 ## How to Use
 
 ## Browser Setup (for Gmail UI automation)
-If you use the Gmail UI automation script (`src/check.py`), you need a regular web browser installed.
+If you use the Gmail UI automation script (`send_email.py`), you need a regular web browser installed.
 
 ### Recommended browser: Google Chrome
 - **Download**: `https://www.google.com/chrome/`
@@ -61,57 +74,93 @@ If you use the Gmail UI automation script (`src/check.py`), you need a regular w
 Open **Google Chrome** once after installing (this helps the automation detect it correctly).
 
 ### 1. Prepare your Data
-The script uses different CSV files depending on the mode:
-- **College Mode:** Edit `professors.csv` (Columns: `name,email,university`)
-- **Job Mode:** Edit `jobs.csv` (Columns: `name,email,company,role,job_id`)
+Edit `data/jobs.csv` (Columns: `name,email,company,role,job_id`)
 
-### 2. Configure the Mode
-Open `src/config.py` and set the `MODE` variable:
-```python
-MODE = "COLLEGE"  # For research internships
-# OR
-MODE = "JOB"      # For job applications
-```
+### 2. Edit the email text (`user/config.py`)
 
-## Config Guide (`src/config.py`)
-This file controls **what kind of emails** you send and **how fast** you send them.
+- Open `user/config.py` in any text editor.
+- There are **3 templates** under `JOB_TEMPLATES`. You can safely edit the text.
+- You can use these placeholders and they will be filled from `data/jobs.csv`:
+  - `{first_name}` – first name from the `name` column
+  - `{company}` – from the `company` column
+  - `{role_display}` – roles (plus job id(s) if present)
+  - `{resume_link}` – from `variables.env`
+  - `{job_id}` / `{job_ids}` – job ids (can be empty)
 
-### Most important settings
-- **MODE**
-  - `MODE = "JOB"` → uses `data/jobs.csv`
-  - `MODE = "COLLEGE"` → uses `data/professors.csv`
+You can also change:
+- `AUTOMATIC_CONTINUE` (True/False)
+- `AUTOMATIC_CONTINUE_DELAY_SECONDS` (how long to wait before auto-continue)
 
-- **Delays (anti-spam pacing)**
-  - **You usually don’t need to touch these. Leave them as-is** unless you know what you’re doing.
-  - `SEND_DELAY_MIN_SECONDS` / `SEND_DELAY_MAX_SECONDS`: random wait between each email
-  - `BREAK_AFTER_EMAILS_MIN` / `BREAK_AFTER_EMAILS_MAX`: take a break every N emails
-  - `BREAK_DURATION_MIN_SECONDS` / `BREAK_DURATION_MAX_SECONDS`: how long the break is
+### 3. Preview your emails (recommended)
 
-- **Resume link**
-  - `RESUME_LINK` is read from `variables.env`
+To **see exactly what will be sent**, without sending anything:
 
-### If you use the Gmail UI automation (`src/check.py`)
-- **AUTOMATIC_CONTINUE**
-  - `AUTOMATIC_CONTINUE = True` → after login/OTP step, it auto-continues after 10 seconds
-  - `AUTOMATIC_CONTINUE = False` → it waits until you press Enter
-  - `AUTOMATIC_CONTINUE_DELAY_SECONDS = 10` → change the countdown time
-
-- **ENABLE_SCHEDULING / SCHEDULE_DATE / SCHEDULE_TIME**
-  - Scheduling is currently **disabled in code** (commented out in `src/check.py`) because it was unreliable.
-  - You can still keep these values in `src/config.py` for later.
-
-### 3. Run the Script
-Install dependencies first:
 ```bash
-pip install python-dotenv
+python3 send_email.py --preview --rows 3
 ```
-Then execute:
+
+- This prints how each template looks for the first 3 rows in `data/jobs.csv`.
+- If there is a problem with commas or job ids, it will tell you what to fix.
+
+### 4. Send the emails
+
+When you’re happy with the preview, run:
+
 ```bash
-python3 src/send_emails.py
+python3 send_email.py
 ```
+
+The script will:
+- open Gmail in a browser
+- log you in
+- send emails one by one with pauses in between
+
+---
+
+## `data/jobs.csv` examples (what is allowed)
+
+The header row must be:
+
+```csv
+name,email,company,role,job_id
+```
+
+### 1. Single role, single job id
+
+```csv
+Erika Williams,erika@company.com,OpenAI,Product Manager,1234
+```
+
+### 2. Single role, no job id
+
+```csv
+Carlos Johnson,carlos@company.com,Airbnb,Product Manager,
+```
+
+### 3. Multiple roles, one shared job id
+
+```csv
+Sara Kim,sara@company.com,Meta,"Product Manager, Customer Success Manager",5678
+```
+
+### 4. Multiple roles, matching multiple job ids
+
+```csv
+Noah Patel,noah@company.com,Uber,"Product Manager, Data Scientist","1111, 2222"
+```
+
+Rules:
+- If there are **multiple roles**:
+  - `job_id` may be **empty**
+  - **one** job id is ok (it will be reused for all roles)
+  - or you can provide the **same number of job ids** as roles
+- Job ids can be separated by **comma** or **semicolon**:
+  - `"1111, 2222"` or `"1111;2222"`
+- If a field contains commas, always wrap it in **double quotes**, like:
+  - `"Product Manager, Customer Success Manager"`
 
 ### ⚙️ Anti-Spam Features
-- **Pacing:** Controlled delay between emails (configured in `config.py`).
+- **Pacing:** Controlled delay between emails (configured in `user/config.py`).
 - **Rotation:** Automatically cycles through 3 different email templates to avoid signature detection.
 - **Logging:** All sent emails are logged in `sent.log`, and failures are recorded in `pending.log`.
 # Mailer
