@@ -21,6 +21,10 @@ from urllib.parse import quote_plus
 from user import config
 from user import constant_p2 as p2
 
+def _sf(x: float) -> float:
+    """Scale delay by SLOW_FACTOR (1=normal, 0.2=5x faster, 10=10x slower)."""
+    return x * getattr(config, "SLOW_FACTOR", 1)
+
 
 # ======================
 # TEMPLATE BUILDER
@@ -49,6 +53,15 @@ def _split_multi(value: str) -> list[str]:
         return []
     parts = [p.strip() for p in re.split(r"[;,]", value) if p.strip()]
     return [p for p in parts if _normalize_value(p, default="")]
+
+
+def _split_emails(value: str) -> list[str]:
+    """
+    Split comma/semicolon-separated emails; keep only valid (contain @).
+    Used when a row has multiple email guesses (e.g. first.last@x.com;j.last@x.com;firstlast@x.com).
+    """
+    raw = _split_multi(value)
+    return [e for e in raw if "@" in e and e.strip()]
 
 
 def _split_roles(value: str) -> list[str]:
@@ -208,11 +221,11 @@ def login_gmail(sb) -> bool:
         return False
 
     sb.uc_open("https://accounts.google.com")
-    time.sleep(2)
+    time.sleep(_sf(2))
 
     sb.type("#identifierId", p2.SENDER_EMAIL)
     sb.click("#identifierNext")
-    time.sleep(3)
+    time.sleep(_sf(3))
 
     sb.wait_for_element("input[name='Passwd']", timeout=20)
     sb.type("input[name='Passwd']", p2.PASSWORD_EMAIL)
@@ -221,16 +234,16 @@ def login_gmail(sb) -> bool:
     print("If prompted for OTP or verification, complete it now in the browser.")
 
     if config.AUTOMATIC_CONTINUE:
-        wait_sec = config.VERIFICATION_WAIT_SECONDS
+        wait_sec = max(1, int(_sf(config.VERIFICATION_WAIT_SECONDS)))
         print(f"Auto-continuing in {wait_sec} seconds...")
         for i in range(wait_sec, 0, -1):
             print(f"  Continuing in {i} seconds...", end="\r", flush=True)
-            time.sleep(1)
+            time.sleep(_sf(1))
         print("\n  ✅ Auto-continuing...")
     else:
         input("Press Enter here after you finish verification to continue...")
 
-    time.sleep(3)
+    time.sleep(_sf(3))
     current_url = sb.get_current_url()
     title = sb.get_page_title()
 
@@ -265,10 +278,10 @@ def _wait_for_gmail_url(sb, timeout_sec: int = 45) -> bool:
             return True
         if "chrome://" in url or "signin-dice" in url or "chrome-signin" in url:
             print("  ⚠️  Browser extension (e.g. 1Password) intercepted navigation. Retrying...")
-            time.sleep(2)
+            time.sleep(_sf(2))
             sb.uc_open(GMAIL_INBOX_URL)
-            time.sleep(3)
-        time.sleep(2)
+            time.sleep(_sf(3))
+        time.sleep(_sf(2))
     return False
 
 
@@ -287,7 +300,7 @@ def _find_and_scroll_compose(sb) -> bool:
             sb.driver.execute_script(
                 "arguments[0].scrollIntoView({block:'center'});", el
             )
-            time.sleep(0.5)
+            time.sleep(_sf(0.5))
             return True
         except Exception:
             continue
@@ -296,7 +309,7 @@ def _find_and_scroll_compose(sb) -> bool:
 
 def open_gmail_inbox(sb) -> None:
     sb.uc_open(GMAIL_INBOX_URL)
-    time.sleep(3)
+    time.sleep(_sf(3))
     if not _wait_for_gmail_url(sb, timeout_sec=45):
         url = sb.get_current_url()
         if "chrome://" in url or "signin-dice" in url:
@@ -307,7 +320,7 @@ def open_gmail_inbox(sb) -> None:
         raise Exception(
             f"Timed out waiting for Gmail. Current URL: {url}"
         )
-    time.sleep(5)  # Gmail JS UI needs time to render
+    time.sleep(_sf(5))  # Gmail JS UI needs time to render
     if not _find_and_scroll_compose(sb):
         url = sb.get_current_url()
         raise Exception(
@@ -318,7 +331,7 @@ def open_gmail_inbox(sb) -> None:
 def scroll_inbox(sb) -> None:
     try:
         sb.execute_script("window.scrollBy(0, 200);")
-        time.sleep(random.uniform(0.5, 1.5))
+        time.sleep(_sf(random.uniform(0.5, 1.5)))
     except Exception:
         pass
 
@@ -328,8 +341,8 @@ def scroll_inbox(sb) -> None:
 # ======================
 
 def _linkedin_sleep(min_sec: float, max_sec: float) -> None:
-    """Random delay for anti-ban; logs when > 2s."""
-    delay = random.uniform(min_sec, max_sec)
+    """Random delay for anti-ban; scaled by SLOW_FACTOR. Logs when > 2s."""
+    delay = _sf(random.uniform(min_sec, max_sec))
     if delay >= 2.0:
         print(f"  ⏳ Waiting {delay:.1f}s (random)...")
     time.sleep(delay)
@@ -342,7 +355,7 @@ def login_linkedin(sb) -> bool:
         return False
 
     sb.uc_open("https://www.linkedin.com/login")
-    time.sleep(2)
+    time.sleep(_sf(2))
 
     try:
         sb.wait_for_element("#username", timeout=15)
@@ -356,16 +369,16 @@ def login_linkedin(sb) -> bool:
     print("If prompted for 2FA or verification, complete it now in the browser.")
 
     if config.AUTOMATIC_CONTINUE:
-        wait_sec = config.VERIFICATION_WAIT_SECONDS
+        wait_sec = max(1, int(_sf(config.VERIFICATION_WAIT_SECONDS)))
         print(f"Auto-continuing in {wait_sec} seconds...")
         for i in range(wait_sec, 0, -1):
             print(f"  Continuing in {i} seconds...", end="\r", flush=True)
-            time.sleep(1)
+            time.sleep(_sf(1))
         print("\n  ✅ Auto-continuing...")
     else:
         input("Press Enter here after you finish 2FA/verification to continue...")
 
-    time.sleep(3)
+    time.sleep(_sf(3))
     current_url = sb.get_current_url()
     if "linkedin.com/feed" in current_url or "linkedin.com/in/" in current_url or "linkedin.com/mynetwork" in current_url:
         print("LinkedIn login likely successful.")
@@ -477,10 +490,10 @@ def _linkedin_send_connection_and_dismiss_note(sb) -> bool:
                     for ta in textareas:
                         if ta.is_displayed():
                             ta.click()
-                            time.sleep(0.3)
+                            time.sleep(_sf(0.3))
                             ta.clear()
                             ta.send_keys(custom_note)
-                            time.sleep(0.5)
+                            time.sleep(_sf(0.5))
                             for send_text in ("Send", "Send invitation", "Submit"):
                                 try:
                                     send_btn = sb.driver.find_elements(
@@ -490,7 +503,7 @@ def _linkedin_send_connection_and_dismiss_note(sb) -> bool:
                                     for b in send_btn:
                                         if b.is_displayed() and b.is_enabled():
                                             b.click()
-                                            time.sleep(1)
+                                            time.sleep(_sf(1))
                                             return True
                                 except Exception:
                                     continue
@@ -499,7 +512,7 @@ def _linkedin_send_connection_and_dismiss_note(sb) -> bool:
                     continue
 
         # Wait for modal to fully appear and dismiss any overlays
-        time.sleep(2)
+        time.sleep(_sf(2))
         try:
             # Hide overlay that intercepts clicks (interop-outlet)
             sb.driver.execute_script("""
@@ -516,15 +529,15 @@ def _linkedin_send_connection_and_dismiss_note(sb) -> bool:
             try:
                 # Always try JS click first (bypasses interception)
                 sb.driver.execute_script("arguments[0].scrollIntoView({block:'center'});", el)
-                time.sleep(0.3)
+                time.sleep(_sf(0.3))
                 sb.driver.execute_script("arguments[0].click();", el)
-                time.sleep(1)
+                time.sleep(_sf(1))
                 return True
             except Exception:
                 try:
                     if el.is_displayed() and el.is_enabled():
                         el.click()
-                        time.sleep(1)
+                        time.sleep(_sf(1))
                         return True
                 except Exception:
                     pass
@@ -912,7 +925,7 @@ def find_and_type_to_field(sb, to_email: str) -> bool:
         result = sb.execute_script(js_code, to_email)
         if result:
             print("  ✅ JavaScript method succeeded for 'To' field")
-            time.sleep(0.3)
+            time.sleep(_sf(0.3))
             return True
         else:
             print("  ✗ JavaScript method found no visible 'To' field")
@@ -938,7 +951,7 @@ def find_and_type_to_field(sb, to_email: str) -> bool:
             try:
                 print("  🖱️  Clicking 'To' field to focus...")
                 sb.click(selector)
-                time.sleep(0.2)
+                time.sleep(_sf(0.2))
             except Exception as e:
                 print(f"  ⚠️  Could not click 'To' field (continuing anyway): {e}")
 
@@ -959,7 +972,7 @@ def find_and_type_to_field(sb, to_email: str) -> bool:
                 if inp.is_displayed():
                     print("  🖱️  Clicking found input...")
                     inp.click()
-                    time.sleep(0.2)
+                    time.sleep(_sf(0.2))
                     print(f"  ⌨️  Typing email: {to_email}")
                     inp.send_keys(to_email)
                     print("  ✅ Final fallback succeeded for 'To' field")
@@ -996,7 +1009,7 @@ def find_and_type_subject_field(sb, subject: str) -> bool:
         result = sb.execute_script(js_code, subject)
         if result:
             print("  ✅ JavaScript method succeeded for 'Subject' field")
-            time.sleep(0.3)
+            time.sleep(_sf(0.3))
             return True
         else:
             print("  ✗ JavaScript method found no visible 'Subject' field")
@@ -1024,7 +1037,7 @@ def find_and_type_subject_field(sb, subject: str) -> bool:
             try:
                 print("  🖱️  Clicking 'Subject' field to focus...")
                 sb.click(selector)
-                time.sleep(0.2)
+                time.sleep(_sf(0.2))
             except Exception as e:
                 print(f"  ⚠️  Could not click 'Subject' field (continuing anyway): {e}")
 
@@ -1049,7 +1062,7 @@ def find_and_type_subject_field(sb, subject: str) -> bool:
                     if "subject" in placeholder.lower() or "subject" in aria_label.lower() or "subjectbox" in name.lower():
                         print("  🖱️  Clicking found input...")
                         inp.click()
-                        time.sleep(0.2)
+                        time.sleep(_sf(0.2))
                         print(f"  ⌨️  Typing subject: {subject[:50]}...")
                         inp.send_keys(subject)
                         print("  ✅ Final fallback succeeded for 'Subject' field")
@@ -1104,11 +1117,11 @@ def _type_formatted_body(sb, element, body: str) -> bool:
 
     def send_fmt(cmd_char: str):
         ActionChains(sb.driver).key_down(mod_key).send_keys(cmd_char).key_up(mod_key).perform()
-        time.sleep(0.05)
+        time.sleep(_sf(0.05))
 
     try:
         element.click()
-        time.sleep(0.2)
+        time.sleep(_sf(0.2))
         for fmt, text in segments:
             if fmt == "bold":
                 send_fmt("b")
@@ -1177,9 +1190,9 @@ def _paste_body_via_clipboard(sb, body: str, element) -> bool:
     paste_key = Keys.COMMAND if platform.system() == "Darwin" else Keys.CONTROL
     try:
         element.click()
-        time.sleep(0.15)
+        time.sleep(_sf(0.15))
         ActionChains(sb.driver).key_down(paste_key).send_keys("v").key_up(paste_key).perform()
-        time.sleep(0.2)
+        time.sleep(_sf(0.2))
         sb.driver.execute_script(
             "arguments[0].dispatchEvent(new Event('input', { bubbles: true }));",
             element,
@@ -1216,7 +1229,7 @@ def find_and_type_body_field(sb, body: str) -> bool:
             )
             if result:
                 print("  ✅ innerText succeeded for 'Body' field")
-                time.sleep(0.2)
+                time.sleep(_sf(0.2))
                 return True
         except Exception as e:
             print(f"  ✗ innerText failed: {str(e)[:60]}...")
@@ -1242,7 +1255,7 @@ def find_and_type_body_field(sb, body: str) -> bool:
             try:
                 print("  🖱️  Clicking 'Body' field to focus...")
                 sb.click(selector)
-                time.sleep(0.2)
+                time.sleep(_sf(0.2))
             except Exception as e:
                 print(f"  ⚠️  Could not click 'Body' field (continuing anyway): {e}")
 
@@ -1285,7 +1298,7 @@ def find_and_type_body_field(sb, body: str) -> bool:
                 if div.is_displayed():
                     print("  🖱️  Clicking found div...")
                     div.click()
-                    time.sleep(0.2)
+                    time.sleep(_sf(0.2))
                     body_preview = body[:50] + "..." if len(body) > 50 else body
                     print(f"  ⌨️  Filling body ({len(body)} chars): {body_preview}")
                     methods = []
@@ -1339,7 +1352,7 @@ def find_and_click_send_button(sb) -> bool:
         result = sb.execute_script(js_code)
         if result:
             print("  ✅ JavaScript method succeeded for 'Send' button")
-            time.sleep(0.3)
+            time.sleep(_sf(0.3))
             return True
         else:
             print("  ✗ JavaScript method found no 'Send' button")
@@ -1406,7 +1419,7 @@ def _click_compose_button(sb) -> bool:
             for el in els:
                 if el.is_displayed() and el.is_enabled():
                     sb.driver.execute_script("arguments[0].scrollIntoView({block:'center'});", el)
-                    time.sleep(0.3)
+                    time.sleep(_sf(0.3))
                     el.click()
                     return True
         except Exception:
@@ -1424,31 +1437,29 @@ def send_email_via_gmail_ui(sb, to_email: str, subject: str, body: str) -> bool:
             raise Exception("Could not find or click Compose button")
         print("  ✓ Compose button clicked")
 
-        wait_time = random.uniform(1, 2)
+        wait_time = _sf(random.uniform(1, 2))
         print(f"  ⏳ Waiting {wait_time:.1f}s for compose window to open...")
         time.sleep(wait_time)
 
         find_and_type_to_field(sb, to_email)
 
-        delay = random.uniform(p2.FIELD_DELAY_MIN_SECONDS, p2.FIELD_DELAY_MAX_SECONDS)
+        delay = _sf(random.uniform(p2.FIELD_DELAY_MIN_SECONDS, p2.FIELD_DELAY_MAX_SECONDS))
         print(f"  ⏳ Waiting {delay:.1f}s before filling Subject...")
         time.sleep(delay)
 
         find_and_type_subject_field(sb, subject)
 
-        delay = random.uniform(p2.BEFORE_BODY_DELAY_MIN_SECONDS, p2.BEFORE_BODY_DELAY_MAX_SECONDS)
+        delay = _sf(random.uniform(p2.BEFORE_BODY_DELAY_MIN_SECONDS, p2.BEFORE_BODY_DELAY_MAX_SECONDS))
         print(f"  ⏳ Waiting {delay:.1f}s before filling Body (simulating reading subject)...")
         time.sleep(delay)
 
-        find_and_type_body_field(sb, body)
-
-        delay = random.uniform(p2.BEFORE_SEND_DELAY_MIN_SECONDS, p2.BEFORE_SEND_DELAY_MAX_SECONDS)
+        delay = _sf(random.uniform(p2.BEFORE_SEND_DELAY_MIN_SECONDS, p2.BEFORE_SEND_DELAY_MAX_SECONDS))
         print(f"  ⏳ Waiting {delay:.1f}s before clicking Send (simulating review)...")
         time.sleep(delay)
 
         send_success = find_and_click_send_button(sb)
         if send_success:
-            wait_time = random.uniform(1, 2)
+            wait_time = _sf(random.uniform(1, 2))
             print(f"  ⏳ Waiting {wait_time:.1f}s for email to send...")
             time.sleep(wait_time)
             print(f"  ✅ Email composition completed successfully for: {to_email}\n")
@@ -1475,21 +1486,22 @@ def main() -> None:
     with SB(uc=True, headed=True) as sb:  # headed=True so you can see and handle OTP
         if not login_gmail(sb):
             print("Stopping because Gmail login did not succeed.")
-            time.sleep(5)
+            time.sleep(_sf(5))
             return
 
         open_gmail_inbox(sb)
 
         with open(p2.JOBS_CSV, newline="", encoding="utf-8") as file:
-            reader = csv.DictReader(file)
+            all_rows = list(csv.DictReader(file))
+            total_rows = len(all_rows)
 
-            for i, row in enumerate(reader):
+        for i, row in enumerate(all_rows):
                 # If a CSV row has more columns than headers (often caused by unquoted commas),
                 # DictReader stores extras under the None key. Skip those rows to avoid mis-sends.
                 if None in row and row[None]:
                     skipped_count += 1
                     print(
-                        "⏭️  Skipped row due to CSV column mismatch (likely an unquoted comma in a field). "
+                        f"⏭️  Skipped row due to CSV column mismatch (likely an unquoted comma in a field) {i + 1}/{total_rows}. "
                         "Wrap comma-containing fields in double quotes."
                     )
                     with open(p2.PENDING_LOG, "a") as f:
@@ -1497,12 +1509,13 @@ def main() -> None:
                     continue
 
                 name = (_safe_get(row, "name") or "").strip()
-                email = (_safe_get(row, "email") or "").strip()
+                emails_raw = (_safe_get(row, "email") or "").strip()
+                emails = _split_emails(emails_raw)
                 total_emails += 1
 
-                if not email or "@" not in email:
+                if not emails:
                     skipped_count += 1
-                    print(f"⏭️  Skipped: {name or 'Unknown'} — email missing")
+                    print(f"⏭️  Skipped: {name or 'Unknown'} — email missing {i + 1}/{total_rows}")
                     with open(p2.PENDING_LOG, "a") as f:
                         f.write(f"{name or 'Unknown'} — email missing\n")
                     continue
@@ -1520,21 +1533,21 @@ def main() -> None:
                         if job_ids and len(job_ids) not in (1, len(roles)):
                             skipped_count += 1
                             print(
-                                f"⏭️  Skipped: {name or 'Unknown'} ({email}) — "
+                                f"⏭️  Skipped: {name or 'Unknown'} ({emails[0]}) {i + 1}/{total_rows} — "
                                 f"job_id count ({len(job_ids)}) doesn't match role count ({len(roles)})."
                             )
                             with open(p2.PENDING_LOG, "a") as f:
                                 f.write(
-                                    f"{name},{email},job_id_count_mismatch roles={len(roles)} job_ids={len(job_ids)}\n"
+                                    f"{name},{emails_raw},job_id_count_mismatch roles={len(roles)} job_ids={len(job_ids)}\n"
                                 )
                             continue
 
                     if i > 0:
                         break_interval = random.randint(p2.BREAK_AFTER_EMAILS_MIN, p2.BREAK_AFTER_EMAILS_MAX)
                         if i % break_interval == 0:
-                            break_duration = random.uniform(
+                            break_duration = _sf(random.uniform(
                                 p2.BREAK_DURATION_MIN_SECONDS, p2.BREAK_DURATION_MAX_SECONDS
-                            )
+                            ))
                             print(f"⏸️  Taking a {break_duration:.1f}s break after {i} emails...")
                             time.sleep(break_duration)
 
@@ -1542,24 +1555,34 @@ def main() -> None:
                                 scroll_inbox(sb)
 
                     subject, body = build_email(row, i)
-                    send_success = send_email_via_gmail_ui(sb, email, subject, body)
+                    # Multi-email strategy: try in order, stop on first success (avoids spamming same person)
+                    send_success = False
+                    email_used = None
+                    for candidate_email in emails:
+                        send_success = send_email_via_gmail_ui(sb, candidate_email, subject, body)
+                        if send_success:
+                            email_used = candidate_email
+                            break
+                        if len(emails) > 1:
+                            print(f"  ⚠️  {candidate_email} failed, trying next guess...")
 
                     if send_success:
                         sent_count += 1
-                        print(f"✅ Sent via Gmail UI: {name or 'Unknown'} ({email})")
+                        print(f"✅ Sent via Gmail UI: {name or 'Unknown'} ({email_used}) {i + 1}/{total_rows} running")
 
                         with open(p2.SENT_LOG, "a") as f:
                             comp = (_safe_get(row, "company") or "Unknown").strip()
                             role = (_safe_get(row, "role") or "Unknown").strip()
                             job_id = (_safe_get(row, "job_id") or "").strip()
-                            f.write(f"{name},{email},{comp},{role},{job_id}\n")
+                            f.write(f"{name},{email_used},{comp},{role},{job_id}\n")
                     else:
                         failed_count += 1
-                        print(f"❌ Failed via Gmail UI: {name} ({email}) — Send button not clicked")
+                        attempted = ", ".join(emails)
+                        print(f"❌ Failed via Gmail UI: {name} ({attempted}) {i + 1}/{total_rows} running — all guesses failed")
                         with open(p2.PENDING_LOG, "a") as f:
-                            f.write(f"{name},{email},send_button_failed\n")
+                            f.write(f"{name},{attempted},send_button_failed\n")
 
-                    delay = random.uniform(p2.SEND_DELAY_MIN_SECONDS, p2.SEND_DELAY_MAX_SECONDS)
+                    delay = _sf(random.uniform(p2.SEND_DELAY_MIN_SECONDS, p2.SEND_DELAY_MAX_SECONDS))
                     time.sleep(delay)
 
                     if random.random() < p2.INBOX_SCROLL_PROBABILITY:
@@ -1567,9 +1590,10 @@ def main() -> None:
 
                 except Exception as e:
                     failed_count += 1
-                    print(f"❌ Failed via Gmail UI: {name} ({email}) — {e}")
+                    attempted = ", ".join(emails)
+                    print(f"❌ Failed via Gmail UI: {name} ({attempted}) {i + 1}/{total_rows} running — {e}")
                     with open(p2.PENDING_LOG, "a") as f:
-                        f.write(f"{name},{email},error: {str(e)}\n")
+                        f.write(f"{name},{attempted},error: {str(e)}\n")
 
     print("\n" + "=" * 60)
     print("📊 FINAL SUMMARY")
@@ -1584,7 +1608,7 @@ def main() -> None:
         f.write(f"\n{datetime.now().strftime('%Y-%m-%d %H:%M:%S')}\n")
         f.write(f"Total: {total_emails} | Sent: {sent_count} | Failed: {failed_count} | Skipped: {skipped_count}\n")
 
-    time.sleep(5)
+    time.sleep(_sf(5))
 
 
 def _linkedin_find_message_buttons(sb):
@@ -1759,14 +1783,14 @@ def _linkedin_type_and_send_message(sb, message: str) -> bool:
                         # Prefer buttons that look like Send (small, in message area)
                         try:
                             sb.driver.execute_script("arguments[0].scrollIntoView({block:'center'});", btn)
-                            time.sleep(0.2)
+                            time.sleep(_sf(0.2))
                             sb.driver.execute_script("arguments[0].click();", btn)
-                            time.sleep(2)
+                            time.sleep(_sf(2))
                             return True
                         except Exception:
                             try:
                                 btn.click()
-                                time.sleep(2)
+                                time.sleep(_sf(2))
                                 return True
                             except Exception:
                                 pass
@@ -1776,12 +1800,12 @@ def _linkedin_type_and_send_message(sb, message: str) -> bool:
 
         def type_into_composer(ta):
             ta.click()
-            time.sleep(0.5)
+            time.sleep(_sf(0.5))
             try:
                 sb.driver.execute_script("arguments[0].innerHTML = ''; arguments[0].focus();", ta)
             except Exception:
                 pass
-            time.sleep(0.3)
+            time.sleep(_sf(0.3))
             try:
                 ta.send_keys(message)
             except Exception:
@@ -1791,7 +1815,7 @@ def _linkedin_type_and_send_message(sb, message: str) -> bool:
                     "arguments[0].innerText = arguments[1]; arguments[0].dispatchEvent(new Event('input', { bubbles: true }));",
                     ta, message
                 )
-            time.sleep(1)
+            time.sleep(_sf(1))
 
         # Find message composer — multiple approaches
         composer_selectors = [
@@ -2082,7 +2106,7 @@ def main_linkedin_messages(position: str, company: str, pages: int) -> None:
     print(f"✅ Messages sent: {stats['sent_count']}")
     print(f"❌ Failed: {stats['failed_count']}")
     print("=" * 60)
-    time.sleep(5)
+    time.sleep(_sf(5))
 
 
 def _parse_linkedin_connection_entries() -> list[tuple[str, str, int]]:
@@ -2146,21 +2170,21 @@ def _run_linkedin_connections_with_session(
         else:
             if not login_linkedin(sb):
                 print("Stopping because LinkedIn login did not succeed.")
-                time.sleep(5)
+                time.sleep(_sf(5))
                 return {"total_sent": 0, "total_failed": 0}
     except Exception:
         # Browser might not have a URL yet, need to login
         if not login_linkedin(sb):
             print("Stopping because LinkedIn login did not succeed.")
-            time.sleep(5)
+            time.sleep(_sf(5))
             return {"total_sent": 0, "total_failed": 0}
 
     for idx, (position, company, pages) in enumerate(entries, 1):
         if idx > 1:
-            break_sec = random.uniform(
+            break_sec = _sf(random.uniform(
                 getattr(p2, "LINKEDIN_BETWEEN_SEARCHES_MIN", 15),
                 getattr(p2, "LINKEDIN_BETWEEN_SEARCHES_MAX", 45),
-            )
+            ))
             print(f"\n⏸️  Break between searches: {break_sec:.1f}s (anti-ban)...")
             time.sleep(break_sec)
         print(
@@ -2233,7 +2257,7 @@ def main_linkedin_connections(extract_names: bool = False, send_requests: bool =
     print(f"❌ Failed: {stats['total_failed']}")
     print("=" * 60)
 
-    time.sleep(5)
+    time.sleep(_sf(5))
 
 
 def main_linkedin_extract_and_connect() -> None:
@@ -2265,7 +2289,7 @@ def main_linkedin_extract_and_connect() -> None:
         print("\n" + "=" * 60)
         print("⏸️  Break between operations (5 seconds)...")
         print("=" * 60)
-        time.sleep(5)
+        time.sleep(_sf(5))
 
         # Step 2: Send connection requests (with name extraction too)
         print("\n" + "=" * 60)
@@ -2278,7 +2302,7 @@ def main_linkedin_extract_and_connect() -> None:
     print("\n" + "=" * 60)
     print("✅ All operations completed in single session")
     print("=" * 60)
-    time.sleep(5)
+    time.sleep(_sf(5))
 
 
 if __name__ == "__main__":

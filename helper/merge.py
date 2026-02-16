@@ -12,6 +12,9 @@ Usage (from `Mailer/` directory):
     # Optional: clean rebuild (ignore existing logs/<CompanySlug>/jobs.csv)
     python3 helper/merge.py Mistral_AI logs/Mistral_AI --clean
 
+    # Optional: generate multiple email guesses (first.last, j.last, firstlast, etc.)
+    python3 helper/merge.py Mistral_AI logs/Mistral_AI --multi-email
+
 Arguments:
     company_slug: Short company label, e.g. "Mistral_AI" (used to derive company name and email domain).
     logs_dir:     Directory that contains `position_*.csv` files produced by the LinkedIn extractor.
@@ -67,22 +70,43 @@ def guess_email(first_name: str, last_name: str, domain: str) -> str:
 
         first.last@domain
 
-    (The prompt suggested additional rare patterns like firstinitiallast and firstlast;
-    you can extend this function later if you want multiple candidates.)
+    Use guess_emails() with --multi-email to get multiple candidates.
+    """
+    return guess_emails(first_name, last_name, domain)[0]
+
+
+def guess_emails(first_name: str, last_name: str, domain: str) -> list[str]:
+    """
+    Generate multiple email guesses from first/last name. Order: most common patterns first.
+    Patterns: first.last, j.last, firstlast, first_last, jlast
     """
     first = (first_name or "").strip().lower()
     last = (last_name or "").strip().lower()
+    first = re.sub(r"[^a-z0-9]+", "", first)
+    last = re.sub(r"[^a-z0-9]+", "", last)
 
     if not first and not last:
-        return f"unknown@{domain}"
+        return [f"unknown@{domain}"]
     if first and not last:
-        local = first
-    elif not first and last:
-        local = last
-    else:
-        local = f"{first}.{last}"
-    local = re.sub(r"[^a-z0-9._]+", "", local)
-    return f"{local}@{domain}"
+        return [f"{first}@{domain}"]
+    if not first and last:
+        return [f"{last}@{domain}"]
+
+    initial = (first[0] if first else "")
+    candidates: list[str] = []
+    seen: set[str] = set()
+
+    def add(local: str) -> None:
+        if local and local not in seen:
+            seen.add(local)
+            candidates.append(f"{local}@{domain}")
+
+    add(f"{first}.{last}")       # john.smith
+    add(f"{initial}.{last}")     # j.smith
+    add(f"{first}{last}")        # johnsmith
+    add(f"{first}_{last}")       # john_smith
+    add(f"{initial}{last}")      # jsmith
+    return candidates
 
 
 def read_existing_jobs(path: Path) -> list[dict[str, str]]:
@@ -102,9 +126,13 @@ def read_existing_jobs(path: Path) -> list[dict[str, str]]:
     return rows
 
 
-def read_log_rows(logs_dir: Path, company_name: str, domain: str) -> list[dict[str, str]]:
+def read_log_rows(
+    logs_dir: Path, company_name: str, domain: str, multi_email: bool = False
+) -> list[dict[str, str]]:
     """
     Read all position_*.csv files and convert to jobs.csv-style rows.
+    If multi_email=True, generates multiple email guesses (first.last, j.last, firstlast, etc.)
+    joined by comma for send_email.py first-success strategy.
     """
     results: list[dict[str, str]] = []
 
@@ -115,15 +143,15 @@ def read_log_rows(logs_dir: Path, company_name: str, domain: str) -> list[dict[s
             for row in reader:
                 first = (row.get("First Name") or "").strip()
                 last = (row.get("Last Name") or "").strip()
-                # Position is currently ignored for role (per request), but we could
-                # wire it later if desired.
-                # position = (row.get("Position") or "").strip()
 
                 if not first and not last:
                     continue
 
                 full_name = (first + " " + last).strip()
-                email = guess_email(first, last, domain)
+                if multi_email:
+                    email = ",".join(guess_emails(first, last, domain))
+                else:
+                    email = guess_email(first, last, domain)
 
                 results.append(
                     {
@@ -171,15 +199,20 @@ def dedupe_rows(rows: Iterable[dict[str, str]]) -> list[dict[str, str]]:
 def main(argv: list[str] | None = None) -> None:
     args = argv if argv is not None else sys.argv[1:]
     clean_mode = False
+    multi_email = False
     if "--clean" in args:
         clean_mode = True
         args = [a for a in args if a != "--clean"]
+    if "--multi-email" in args:
+        multi_email = True
+        args = [a for a in args if a != "--multi-email"]
 
     if len(args) != 2:
         print(
-            "Usage: python3 helper/merge.py <company_slug> <logs_dir> [--clean]\n"
+            "Usage: python3 helper/merge.py <company_slug> <logs_dir> [--clean] [--multi-email]\n"
             "Example:\n"
-            "  python3 helper/merge.py Mistral_AI logs/Mistral_AI"
+            "  python3 helper/merge.py Mistral_AI logs/Mistral_AI\n"
+            "  python3 helper/merge.py Mistral_AI logs/Mistral_AI --multi-email  # generate first.last, j.last, firstlast, etc."
         )
         sys.exit(1)
 
@@ -198,12 +231,16 @@ def main(argv: list[str] | None = None) -> None:
     print(f"🔎 Merging logs from: {logs_dir}")
     print(f"🏢 Company: {company_name!r}")
     print(f"📧 Guessed email domain: {domain}")
+    if multi_email:
+        print("📬 Multi-email mode: generating first.last, j.last, firstlast, etc.")
 
     out_path = logs_dir / "jobs.csv"
 
     # Default: append into logs_dir/jobs.csv (then de-dupe). Use --clean to ignore existing.
     existing_rows = [] if clean_mode else read_existing_jobs(out_path)
-    new_rows = read_log_rows(logs_dir, company_name=company_name, domain=domain)
+    new_rows = read_log_rows(
+        logs_dir, company_name=company_name, domain=domain, multi_email=multi_email
+    )
 
     if not new_rows:
         print("No new rows found in logs (position_*.csv). Nothing to do.")
