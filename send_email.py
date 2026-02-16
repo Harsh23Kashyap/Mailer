@@ -986,6 +986,81 @@ def find_and_type_to_field(sb, to_email: str) -> bool:
     raise Exception("Could not find or interact with 'To' field after trying all strategies")
 
 
+def find_and_type_cc_field(sb, cc_emails: list[str]) -> bool:
+    """Type CC emails. Cc field may need to be expanded by clicking 'Cc' link first."""
+    if not cc_emails:
+        return True
+    cc_str = ", ".join(cc_emails)
+    print(f"  📝 Adding CC: {cc_str[:60]}{'...' if len(cc_str) > 60 else ''}")
+
+    # Click "Cc" link to expand CC row (Gmail: span with aria-label="Add Cc recipients ‪(⌘⇧C)‬")
+    clicked = False
+    for sel in ["[aria-label*='Add Cc recipients']", "[data-tooltip*='Add Cc recipients']"]:
+        try:
+            el = sb.driver.find_element("css selector", sel)
+            if el.is_displayed():
+                el.click()
+                clicked = True
+                break
+        except Exception:
+            continue
+    if not clicked:
+        try:
+            clicked = sb.execute_script(
+                "var e=document.querySelector('[aria-label*=\"Add Cc recipients\"]'); if(e){e.click();return true;} return false;"
+            )
+        except Exception:
+            pass
+    if clicked:
+        time.sleep(_sf(0.8))  # Wait for CC row to expand
+
+    # Wait for CC input (Gmail uses aria-label="CC recipients" - caps)
+    try:
+        sb.wait_for_element_visible("input[aria-label='CC recipients']", timeout=3)
+    except Exception:
+        pass
+
+    # Fill CC input (Gmail: aria-label="CC recipients")
+    try:
+        js_code = """
+        var inputs = document.querySelectorAll('input[aria-label="CC recipients"]');
+        for (var i = 0; i < inputs.length; i++) {
+            if (inputs[i].offsetParent !== null) {
+                inputs[i].focus();
+                inputs[i].value = arguments[0];
+                inputs[i].dispatchEvent(new Event('input', { bubbles: true }));
+                return true;
+            }
+        }
+        return false;
+        """
+        if sb.execute_script(js_code, cc_str):
+            print("  ✅ Successfully filled CC field (JavaScript)")
+            return True
+    except Exception:
+        pass
+
+    # Selenium fallback: fill CC input (Gmail uses aria-label="CC recipients")
+    from selenium.webdriver.common.by import By
+    for selector in [
+        "input[aria-label='CC recipients']",
+        "input[aria-label='Cc recipients']",
+        "input[aria-label*='CC recipients']",
+    ]:
+        try:
+            el = sb.driver.find_element(By.CSS_SELECTOR, selector)
+            if el.is_displayed():
+                el.click()
+                time.sleep(_sf(0.2))
+                el.send_keys(cc_str)
+                print("  ✅ Successfully filled CC field")
+                return True
+        except Exception:
+            continue
+    print("  ⚠️  Could not find CC field; sending To only")
+    return False
+
+
 def find_and_type_subject_field(sb, subject: str) -> bool:
     print("  📝 Looking for 'Subject' field...")
 
@@ -1427,8 +1502,10 @@ def _click_compose_button(sb) -> bool:
     return False
 
 
-def send_email_via_gmail_ui(sb, to_email: str, subject: str, body: str) -> bool:
-    print(f"\n📧 Starting email composition for: {to_email}")
+def send_email_via_gmail_ui(
+    sb, to_email: str, subject: str, body: str, cc_emails: list[str] | None = None
+) -> bool:
+    print(f"\n📧 Starting email composition for: {to_email}" + (f" (CC: {len(cc_emails or [])} extra)" if cc_emails else ""))
     try:
         print("  🖱️  Clicking Compose button...")
         clicked = _click_compose_button(sb)
@@ -1443,6 +1520,10 @@ def send_email_via_gmail_ui(sb, to_email: str, subject: str, body: str) -> bool:
 
         find_and_type_to_field(sb, to_email)
 
+        if cc_emails:
+            time.sleep(_sf(0.3))
+            find_and_type_cc_field(sb, cc_emails)
+
         delay = _sf(random.uniform(p2.FIELD_DELAY_MIN_SECONDS, p2.FIELD_DELAY_MAX_SECONDS))
         print(f"  ⏳ Waiting {delay:.1f}s before filling Subject...")
         time.sleep(delay)
@@ -1452,6 +1533,8 @@ def send_email_via_gmail_ui(sb, to_email: str, subject: str, body: str) -> bool:
         delay = _sf(random.uniform(p2.BEFORE_BODY_DELAY_MIN_SECONDS, p2.BEFORE_BODY_DELAY_MAX_SECONDS))
         print(f"  ⏳ Waiting {delay:.1f}s before filling Body (simulating reading subject)...")
         time.sleep(delay)
+
+        find_and_type_body_field(sb, body)
 
         delay = _sf(random.uniform(p2.BEFORE_SEND_DELAY_MIN_SECONDS, p2.BEFORE_SEND_DELAY_MAX_SECONDS))
         print(f"  ⏳ Waiting {delay:.1f}s before clicking Send (simulating review)...")
@@ -1555,16 +1638,23 @@ def main() -> None:
                                 scroll_inbox(sb)
 
                     subject, body = build_email(row, i)
-                    # Multi-email strategy: try in order, stop on first success (avoids spamming same person)
+                    # Multi-email strategy: "cc_remaining" = To=first, CC=rest (one send); "first_success" = try each until one sends
+                    strategy = getattr(config, "MULTI_EMAIL_STRATEGY", "first_success")
                     send_success = False
                     email_used = None
-                    for candidate_email in emails:
-                        send_success = send_email_via_gmail_ui(sb, candidate_email, subject, body)
-                        if send_success:
-                            email_used = candidate_email
-                            break
-                        if len(emails) > 1:
-                            print(f"  ⚠️  {candidate_email} failed, trying next guess...")
+                    if len(emails) > 1 and strategy == "cc_remaining":
+                        to_email = emails[0]
+                        cc_emails = emails[1:]
+                        send_success = send_email_via_gmail_ui(sb, to_email, subject, body, cc_emails=cc_emails)
+                        email_used = to_email
+                    else:
+                        for candidate_email in emails:
+                            send_success = send_email_via_gmail_ui(sb, candidate_email, subject, body)
+                            if send_success:
+                                email_used = candidate_email
+                                break
+                            if len(emails) > 1:
+                                print(f"  ⚠️  {candidate_email} failed, trying next guess...")
 
                     if send_success:
                         sent_count += 1

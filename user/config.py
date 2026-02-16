@@ -15,7 +15,7 @@ from __future__ import annotations
 # ======================
 # Multiplier for every sleep/delay in the mail process.
 # 1 = normal speed. 0.2 = 5x faster. 2 = 2x slower. 10 = very slow (anti-ban).
-SLOW_FACTOR = 0.6
+SLOW_FACTOR = 1
 
 # ======================
 # LOGIN UX
@@ -81,7 +81,8 @@ LINKEDIN_JOB_KEYWORDS = [
 # - `job_id` can be empty/NULL/None
 # - multiple job_ids supported via comma or semicolon separators (e.g. "123,456" or "123;456")
 # - multiple emails per row: use comma or semicolon to list guesses (e.g. "john.smith@x.com,j.smith@x.com,johnsmith@x.com").
-#   Strategy: tries each in order, stops on first success (no spamming). Use merge.py --multi-email to auto-generate guesses.
+#   MULTI_EMAIL_STRATEGY: "first_success" = try each in order until one sends. "cc_remaining" = To=first, CC=rest (one send).
+MULTI_EMAIL_STRATEGY = "cc_remaining"  # "first_success" | "cc_remaining"
 
 # Edit signature below: replace Your Name, your.email@example.com, +1-xxx, and LinkedIn URL
 _CANDIDATE_SIGNATURE = """Harsh Kashyap
