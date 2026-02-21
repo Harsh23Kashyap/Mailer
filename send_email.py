@@ -209,6 +209,173 @@ def preview_templates(rows: int = 1) -> None:
 
 
 # ======================
+# LOGGING HELPERS
+# ======================
+
+def _write_company_contact_lists(rows: list[dict]) -> None:
+    """
+    Create logs/<company>/people.csv with Name + Email for each company in jobs.csv.
+    If the file exists, append new entries.
+    """
+    import re
+
+    company_map: dict[str, list[tuple[str, str]]] = {}
+    for row in rows:
+        if None in row and row[None]:
+            # Skip malformed rows so we don't mis-log
+            continue
+        name = (_safe_get(row, "name") or "").strip()
+        email = (_safe_get(row, "email") or "").strip()
+        company = (_safe_get(row, "company") or "").strip() or "unknown_company"
+
+        company_map.setdefault(company, []).append((name, email))
+
+    for company, entries in company_map.items():
+        safe_company = re.sub(r"[^\w\-]+", "_", company.strip()) or "unknown_company"
+        dir_path = p2.LOGS_DIR / safe_company
+        dir_path.mkdir(parents=True, exist_ok=True)
+
+        file_path = dir_path / "people.csv"
+        file_exists = file_path.exists()
+        existing_pairs: set[tuple[str, str]] = set()
+        if file_exists:
+            with open(file_path, newline="", encoding="utf-8") as f:
+                reader = csv.DictReader(f)
+                for row in reader:
+                    existing_pairs.add(
+                        ((row.get("Name") or "").strip(), (row.get("Email") or "").strip())
+                    )
+
+        with open(file_path, "a", newline="", encoding="utf-8") as f:
+            writer = csv.writer(f)
+            if not file_exists:
+                writer.writerow(["Name", "Email"])
+            for name, email in entries:
+                pair = (name, email)
+                if pair in existing_pairs:
+                    continue
+                writer.writerow([name, email])
+                existing_pairs.add(pair)
+
+
+_TRUE_VALUES = {"1", "true", "yes", "y", "on"}
+_FALSE_VALUES = {"0", "false", "no", "n", "off"}
+
+
+def _as_bool(value, default: bool = False) -> bool:
+    if isinstance(value, bool):
+        return value
+    if value is None:
+        return default
+    s = str(value).strip().lower()
+    if s in _TRUE_VALUES:
+        return True
+    if s in _FALSE_VALUES:
+        return False
+    return default
+
+
+def _company_slug(company: str) -> str:
+    return re.sub(r"[^\w\-]+", "_", (company or "").strip()) or "unknown_company"
+
+
+def _resolve_jobs_fieldnames(fieldnames: list[str] | None) -> list[str]:
+    resolved = [f.strip() for f in (fieldnames or []) if f and str(f).strip()]
+    if not resolved:
+        resolved = ["name", "email", "company", "role", "job_id"]
+    for required in ("name", "email", "company", "role", "job_id"):
+        if required not in resolved:
+            resolved.append(required)
+    return resolved
+
+
+def _write_jobs_csv(rows: list[dict], fieldnames: list[str]) -> None:
+    with open(p2.JOBS_CSV, "w", newline="", encoding="utf-8") as file:
+        writer = csv.DictWriter(file, fieldnames=fieldnames, extrasaction="ignore")
+        writer.writeheader()
+        for row in rows:
+            writer.writerow(
+                {
+                    field: _normalize_value(row.get(field), default="").strip()
+                    for field in fieldnames
+                }
+            )
+
+
+def _load_contacted_index_from_sent_log() -> dict[str, dict[str, set[str]]]:
+    """
+    Build company-scoped contact history from sent.log.
+    We track both name and email so rows can still be matched when one field is missing.
+    """
+    contacted: dict[str, dict[str, set[str]]] = {}
+    if not p2.SENT_LOG.exists():
+        return contacted
+
+    with open(p2.SENT_LOG, newline="", encoding="utf-8") as file:
+        reader = csv.reader(file)
+        for row in reader:
+            if not row:
+                continue
+
+            name = _normalize_value(row[0] if len(row) > 0 else "", default="").strip().lower()
+            email = _normalize_value(row[1] if len(row) > 1 else "", default="").strip().lower()
+            company = _normalize_value(row[2] if len(row) > 2 else "", default="").strip()
+
+            bucket = contacted.setdefault(_company_slug(company), {"names": set(), "emails": set()})
+            if name:
+                bucket["names"].add(name)
+            if email:
+                bucket["emails"].add(email)
+
+    return contacted
+
+
+def _clean_jobs_csv_for_repeat_policy(
+    rows: list[dict], fieldnames: list[str]
+) -> tuple[list[dict], int, int]:
+    """
+    When repeat sending is disabled:
+    - drop malformed rows (extra columns from bad CSV quoting)
+    - if logs/<company>/ exists, skip rows already present in sent.log for that company
+    """
+    contacted_index = _load_contacted_index_from_sent_log()
+    cleaned_rows: list[dict] = []
+    removed_repeat = 0
+    removed_malformed = 0
+
+    for row in rows:
+        if None in row and row[None]:
+            removed_malformed += 1
+            continue
+
+        cleaned_row = {
+            field: _normalize_value(row.get(field), default="").strip()
+            for field in fieldnames
+        }
+        company = cleaned_row.get("company", "").strip() or "unknown_company"
+        company_slug = _company_slug(company)
+
+        if (p2.LOGS_DIR / company_slug).is_dir():
+            bucket = contacted_index.get(company_slug)
+            if bucket:
+                name_key = cleaned_row.get("name", "").strip().lower()
+                email_keys = [
+                    email.strip().lower()
+                    for email in _split_emails(cleaned_row.get("email", ""))
+                ]
+                already_contacted = (
+                    (name_key and name_key in bucket["names"])
+                    or any(email in bucket["emails"] for email in email_keys)
+                )
+                if already_contacted:
+                    removed_repeat += 1
+                    continue
+
+        cleaned_rows.append(cleaned_row)
+
+    return cleaned_rows, removed_repeat, removed_malformed
+
+# ======================
 # GMAIL UI AUTOMATION
 # ======================
 
@@ -234,7 +401,7 @@ def login_gmail(sb) -> bool:
     print("If prompted for OTP or verification, complete it now in the browser.")
 
     if config.AUTOMATIC_CONTINUE:
-        wait_sec = max(1, int(_sf(config.VERIFICATION_WAIT_SECONDS)))
+        wait_sec = max(1, config.VERIFICATION_WAIT_SECONDS)
         print(f"Auto-continuing in {wait_sec} seconds...")
         for i in range(wait_sec, 0, -1):
             print(f"  Continuing in {i} seconds...", end="\r", flush=True)
@@ -278,10 +445,10 @@ def _wait_for_gmail_url(sb, timeout_sec: int = 45) -> bool:
             return True
         if "chrome://" in url or "signin-dice" in url or "chrome-signin" in url:
             print("  ⚠️  Browser extension (e.g. 1Password) intercepted navigation. Retrying...")
-            time.sleep(_sf(2))
+            time.sleep(2)
             sb.uc_open(GMAIL_INBOX_URL)
-            time.sleep(_sf(3))
-        time.sleep(_sf(2))
+            time.sleep(3)
+        time.sleep(2)
     return False
 
 
@@ -1564,6 +1731,33 @@ def main() -> None:
     failed_count = 0
     skipped_count = 0
 
+    with open(p2.JOBS_CSV, newline="", encoding="utf-8") as file:
+        reader = csv.DictReader(file)
+        jobs_fieldnames = _resolve_jobs_fieldnames(reader.fieldnames)
+        all_rows = list(reader)
+
+    repeat_allowed = _as_bool(getattr(config, "REPEAT_ALLOWED", True), default=True)
+    if repeat_allowed:
+        print("REPEAT_ALLOWED=True — sending all rows from jobs.csv.")
+    else:
+        all_rows, removed_repeat, removed_malformed = _clean_jobs_csv_for_repeat_policy(
+            all_rows, jobs_fieldnames
+        )
+        _write_jobs_csv(all_rows, jobs_fieldnames)
+        print(
+            "REPEAT_ALLOWED=False — cleaned jobs.csv before send: "
+            f"removed {removed_repeat} previously-contacted rows and "
+            f"{removed_malformed} malformed rows."
+        )
+
+    total_rows = len(all_rows)
+    if total_rows == 0:
+        print("No eligible rows left in jobs.csv after cleanup. Nothing to send.")
+        return
+
+    # Pre-run: create per-company contact lists under logs/<company>/people.csv
+    _write_company_contact_lists(all_rows)
+
     from seleniumbase import SB
 
     with SB(uc=True, headed=True) as sb:  # headed=True so you can see and handle OTP
@@ -1573,10 +1767,6 @@ def main() -> None:
             return
 
         open_gmail_inbox(sb)
-
-        with open(p2.JOBS_CSV, newline="", encoding="utf-8") as file:
-            all_rows = list(csv.DictReader(file))
-            total_rows = len(all_rows)
 
         for i, row in enumerate(all_rows):
                 # If a CSV row has more columns than headers (often caused by unquoted commas),
@@ -2446,4 +2636,3 @@ if __name__ == "__main__":
         preview_templates(rows=args.rows)
     else:
         main()
-

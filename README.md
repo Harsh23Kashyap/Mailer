@@ -90,6 +90,9 @@ Edit `data/jobs.csv` (Columns: `name,email,company,role,job_id`)
 You can also change:
 - `AUTOMATIC_CONTINUE` (True/False)
 - `AUTOMATIC_CONTINUE_DELAY_SECONDS` (how long to wait before auto-continue)
+- `REPEAT_ALLOWED`:
+  - `True` = send every row in `data/jobs.csv`
+  - `False` = clean `data/jobs.csv` before send by removing people already contacted (company-scoped, based on `logs/sent.log`, only when `logs/<company>/` exists)
 
 ### 3. Preview your emails (recommended)
 

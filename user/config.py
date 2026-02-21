@@ -21,7 +21,7 @@ SLOW_FACTOR = 1
 # LOGIN UX
 # ======================
 AUTOMATIC_CONTINUE = True
-VERIFICATION_WAIT_SECONDS = 10  # Timer (seconds) before auto-continuing after 2FA/verification
+VERIFICATION_WAIT_SECONDS = 20  # Timer (seconds) before auto-continuing after 2FA/verification
 
 # ======================
 # LINKEDIN CONNECTIONS (for --linkedin-connections)
@@ -83,10 +83,15 @@ LINKEDIN_JOB_KEYWORDS = [
 # - multiple emails per row: use comma or semicolon to list guesses (e.g. "john.smith@x.com,j.smith@x.com,johnsmith@x.com").
 #   MULTI_EMAIL_STRATEGY: "first_success" = try each in order until one sends. "cc_remaining" = To=first, CC=rest (one send).
 MULTI_EMAIL_STRATEGY = "cc_remaining"  # "first_success" | "cc_remaining"
+# Repeat policy:
+# True  -> send all rows currently present in jobs.csv
+# False -> before send, remove previously-contacted people (by name/email) for companies that already have logs/<company>/ folder.
+REPEAT_ALLOWED = False
 
 # Edit signature below: replace Your Name, your.email@example.com, +1-xxx, and LinkedIn URL
 _CANDIDATE_SIGNATURE = """Harsh Kashyap
 Bangalore, India 
+harsh.kashyap2001@gmail.com
 https://www.linkedin.com/in/harsh-kashyap"""
 
 JOB_TEMPLATES: list[dict[str, str]] = [
