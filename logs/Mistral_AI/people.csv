@@ -1,0 +1,231 @@
+name,email,company,role,job_id
+Corentin Debains,corentin.debains@mistralai.com,Mistral AI,,
+Maria Gallifa Samaniego,maria.gallifasamaniego@mistralai.com,Mistral AI,,
+Lorenzo Signoretti,lorenzo.signoretti@mistralai.com,Mistral AI,,
+Sayeda Shifa Daimi,sayeda.shifadaimi@mistralai.com,Mistral AI,,
+Alina Constantin,alina.constantin@mistralai.com,Mistral AI,,
+Guillaume Dumont,guillaume.dumont@mistralai.com,Mistral AI,,
+Brice Carpentier,brice.carpentier@mistralai.com,Mistral AI,,
+Prince Hazarika,prince.hazarika@mistralai.com,Mistral AI,,
+Jen Aceituno,jen.aceituno@mistralai.com,Mistral AI,,
+Antoine Beliard,antoine.beliard@mistral.ai,Mistral AI,Software Engineer,
+Pierre Klopfer,pierre.klopfer@mistral.ai,Mistral AI,Software Engineer,
+Julien Beck,julien.beck@mistral.ai,Mistral AI,Software Engineer,
+Dale Hanlon,dale.hanlon@mistral.ai,Mistral AI,Software Engineer,
+Akanksha Duggal,akanksha.duggal@mistral.ai,Mistral AI,Software Engineer,
+Swarnima Korde,swarnima.korde@mistral.ai,Mistral AI,Software Engineer,
+Brian Cannon,brian.cannon@mistral.ai,Mistral AI,Software Engineer,
+Alexis Krug,alexis.krug@mistral.ai,Mistral AI,Software Engineer,
+Benjamin Watrinet,benjamin.watrinet@mistral.ai,Mistral AI,Software Engineer,
+Florian Bergougnoux,florian.bergougnoux@mistral.ai,Mistral AI,Software Engineer,
+Etienne Metzger,etienne@mistral.ai,Mistral AI,Software Engineer,
+Valentin Mesnil,valentin.mesnil@mistral.ai;valentin.mesnil@mistralai.com,Mistral AI,Software Engineer,
+Matt O'Driscoll,matt.odriscoll@mistral.ai;matt.odriscoll@mistralai.com,Mistral AI,Software Engineer,
+Clement Pergaud,clement.pergaud@mistral.ai;clement.pergaud@mistralai.com,Mistral AI,Software Engineer,
+Sam Crisp,sam.crisp@mistral.ai;sam.crisp@mistralai.com,Mistral AI,Software Engineer,
+Vish Ajith,vish.ajith@mistral.ai;vish.ajith@mistralai.com,Mistral AI,Software Engineer,
+Jonathan Benisty,jonathan.benisty@mistral.ai;jonathan.benisty@mistralai.com,Mistral AI,Software Engineer,
+Lauren Pointon,lauren.pointon@mistral.ai;lauren.pointon@mistralai.com,Mistral AI,Software Engineer,
+Stephen Rice,stephen.rice@mistral.ai;stephen.rice@mistralai.com,Mistral AI,Software Engineer,
+Alejandro Carrasco Hernandez,alejandro.carrasco@mistral.ai;alejandro.carrascoHernandez@mistral.ai;alejandro.carrascohernandez@mistralai.com,Mistral AI,Software Engineer,
+Antoine Beliard,antoine.beliard@mistral.ai
+Pierre Klopfer,pierre.klopfer@mistral.ai
+Julien Beck,julien.beck@mistral.ai
+Dale Hanlon,dale.hanlon@mistral.ai
+Akanksha Duggal,akanksha.duggal@mistral.ai
+Swarnima Korde,swarnima.korde@mistral.ai
+Brian Cannon,brian.cannon@mistral.ai
+Alexis Krug,alexis.krug@mistral.ai
+Benjamin Watrinet,benjamin.watrinet@mistral.ai
+Florian Bergougnoux,florian.bergougnoux@mistral.ai
+Etienne Metzger,etienne@mistral.ai
+Valentin Mesnil,valentin.mesnil@mistral.ai;valentin.mesnil@mistralai.com
+Matt O'Driscoll,matt.odriscoll@mistral.ai;matt.odriscoll@mistralai.com
+Clement Pergaud,clement.pergaud@mistral.ai;clement.pergaud@mistralai.com
+Sam Crisp,sam.crisp@mistral.ai;sam.crisp@mistralai.com
+Vish Ajith,vish.ajith@mistral.ai;vish.ajith@mistralai.com
+Jonathan Benisty,jonathan.benisty@mistral.ai;jonathan.benisty@mistralai.com
+Lauren Pointon,lauren.pointon@mistral.ai;lauren.pointon@mistralai.com
+Stephen Rice,stephen.rice@mistral.ai;stephen.rice@mistralai.com
+Alejandro Carrasco Hernandez,alejandro.carrasco@mistral.ai;alejandro.carrascoHernandez@mistral.ai;alejandro.carrascohernandez@mistralai.com
+Antoine Beliard,antoine.beliard@mistral.ai
+Pierre Klopfer,pierre.klopfer@mistral.ai
+Julien Beck,julien.beck@mistral.ai
+Dale Hanlon,dale.hanlon@mistral.ai
+Akanksha Duggal,akanksha.duggal@mistral.ai
+Swarnima Korde,swarnima.korde@mistral.ai
+Brian Cannon,brian.cannon@mistral.ai
+Alexis Krug,alexis.krug@mistral.ai
+Benjamin Watrinet,benjamin.watrinet@mistral.ai
+Florian Bergougnoux,florian.bergougnoux@mistral.ai
+Etienne Metzger,etienne@mistral.ai
+Valentin Mesnil,valentin.mesnil@mistral.ai;valentin.mesnil@mistralai.com
+Matt O'Driscoll,matt.odriscoll@mistral.ai;matt.odriscoll@mistralai.com
+Clement Pergaud,clement.pergaud@mistral.ai;clement.pergaud@mistralai.com
+Sam Crisp,sam.crisp@mistral.ai;sam.crisp@mistralai.com
+Vish Ajith,vish.ajith@mistral.ai;vish.ajith@mistralai.com
+Jonathan Benisty,jonathan.benisty@mistral.ai;jonathan.benisty@mistralai.com
+Lauren Pointon,lauren.pointon@mistral.ai;lauren.pointon@mistralai.com
+Stephen Rice,stephen.rice@mistral.ai;stephen.rice@mistralai.com
+Alejandro Carrasco Hernandez,alejandro.carrasco@mistral.ai;alejandro.carrascoHernandez@mistral.ai;alejandro.carrascohernandez@mistralai.com
+Antoine Beliard,antoine.beliard@mistral.ai
+Pierre Klopfer,pierre.klopfer@mistral.ai
+Julien Beck,julien.beck@mistral.ai
+Dale Hanlon,dale.hanlon@mistral.ai
+Akanksha Duggal,akanksha.duggal@mistral.ai
+Swarnima Korde,swarnima.korde@mistral.ai
+Brian Cannon,brian.cannon@mistral.ai
+Alexis Krug,alexis.krug@mistral.ai
+Benjamin Watrinet,benjamin.watrinet@mistral.ai
+Florian Bergougnoux,florian.bergougnoux@mistral.ai
+Etienne Metzger,etienne@mistral.ai
+Valentin Mesnil,valentin.mesnil@mistral.ai;valentin.mesnil@mistralai.com
+Matt O'Driscoll,matt.odriscoll@mistral.ai;matt.odriscoll@mistralai.com
+Clement Pergaud,clement.pergaud@mistral.ai;clement.pergaud@mistralai.com
+Sam Crisp,sam.crisp@mistral.ai;sam.crisp@mistralai.com
+Vish Ajith,vish.ajith@mistral.ai;vish.ajith@mistralai.com
+Jonathan Benisty,jonathan.benisty@mistral.ai;jonathan.benisty@mistralai.com
+Lauren Pointon,lauren.pointon@mistral.ai;lauren.pointon@mistralai.com
+Stephen Rice,stephen.rice@mistral.ai;stephen.rice@mistralai.com
+Alejandro Carrasco Hernandez,alejandro.carrasco@mistral.ai;alejandro.carrascoHernandez@mistral.ai;alejandro.carrascohernandez@mistralai.com
+Antoine Beliard,antoine.beliard@mistral.ai
+Pierre Klopfer,pierre.klopfer@mistral.ai
+Julien Beck,julien.beck@mistral.ai
+Dale Hanlon,dale.hanlon@mistral.ai
+Akanksha Duggal,akanksha.duggal@mistral.ai
+Swarnima Korde,swarnima.korde@mistral.ai
+Brian Cannon,brian.cannon@mistral.ai
+Alexis Krug,alexis.krug@mistral.ai
+Benjamin Watrinet,benjamin.watrinet@mistral.ai
+Florian Bergougnoux,florian.bergougnoux@mistral.ai
+Etienne Metzger,etienne@mistral.ai
+Valentin Mesnil,valentin.mesnil@mistral.ai;valentin.mesnil@mistralai.com
+Matt O'Driscoll,matt.odriscoll@mistral.ai;matt.odriscoll@mistralai.com
+Clement Pergaud,clement.pergaud@mistral.ai;clement.pergaud@mistralai.com
+Sam Crisp,sam.crisp@mistral.ai;sam.crisp@mistralai.com
+Vish Ajith,vish.ajith@mistral.ai;vish.ajith@mistralai.com
+Jonathan Benisty,jonathan.benisty@mistral.ai;jonathan.benisty@mistralai.com
+Lauren Pointon,lauren.pointon@mistral.ai;lauren.pointon@mistralai.com
+Stephen Rice,stephen.rice@mistral.ai;stephen.rice@mistralai.com
+Alejandro Carrasco Hernandez,alejandro.carrasco@mistral.ai;alejandro.carrascoHernandez@mistral.ai;alejandro.carrascohernandez@mistralai.com
+Antoine Beliard,antoine.beliard@mistral.ai
+Pierre Klopfer,pierre.klopfer@mistral.ai
+Julien Beck,julien.beck@mistral.ai
+Dale Hanlon,dale.hanlon@mistral.ai
+Akanksha Duggal,akanksha.duggal@mistral.ai
+Swarnima Korde,swarnima.korde@mistral.ai
+Brian Cannon,brian.cannon@mistral.ai
+Alexis Krug,alexis.krug@mistral.ai
+Benjamin Watrinet,benjamin.watrinet@mistral.ai
+Florian Bergougnoux,florian.bergougnoux@mistral.ai
+Etienne Metzger,etienne@mistral.ai
+Valentin Mesnil,valentin.mesnil@mistral.ai;valentin.mesnil@mistralai.com
+Matt O'Driscoll,matt.odriscoll@mistral.ai;matt.odriscoll@mistralai.com
+Clement Pergaud,clement.pergaud@mistral.ai;clement.pergaud@mistralai.com
+Sam Crisp,sam.crisp@mistral.ai;sam.crisp@mistralai.com
+Vish Ajith,vish.ajith@mistral.ai;vish.ajith@mistralai.com
+Jonathan Benisty,jonathan.benisty@mistral.ai;jonathan.benisty@mistralai.com
+Lauren Pointon,lauren.pointon@mistral.ai;lauren.pointon@mistralai.com
+Stephen Rice,stephen.rice@mistral.ai;stephen.rice@mistralai.com
+Alejandro Carrasco Hernandez,alejandro.carrasco@mistral.ai;alejandro.carrascoHernandez@mistral.ai;alejandro.carrascohernandez@mistralai.com
+Alexis Krug,alexis.krug@mistral.ai
+Florian Bergougnoux,florian.bergougnoux@mistral.ai
+Maria Samaniego,maria.gallifasamaniego@mistral.ai
+Agnes Masson-Sibut,agnes.massonsibut@mistral.ai
+Antoine Beliard,antoine.beliard@mistral.ai
+Jen Aceituno,jen.aceituno@mistralai.com
+Pierre Klopfer,pierre.klopfer@mistral.ai
+Valentin Mesnil,valentin.mesnil@mistral.ai;valentin.mesnil@mistralai.com
+Julien Beck,julien.beck@mistral.ai;julien.beck@mistralai.com
+Dale Hanlon,dale.hanlon@mistral.ai;dale.hanlon@mistralai.com
+Akanksha Duggal,akanksha.duggal@mistral.ai;akanksha.duggal@mistralai.com
+Clement Pergaud,clement.pergaud@mistral.ai;clement.pergaud@mistralai.com
+Matt O'Driscoll,matt.odriscoll@mistral.ai;matt.odriscoll@mistralai.com
+Swarnima Korde,swarnima.korde@mistral.ai;swarnima.korde@mistralai.com
+Benjamin Watrinet,benjamin.watrinet@mistral.ai;benjamin.watrinet@mistralai.com
+Sam Crisp,sam.crisp@mistral.ai;sam.crisp@mistralai.com
+Vish Ajith,vish.ajith@mistral.ai;vish.ajith@mistralai.com
+Etienne Metzger,etienne@mistral.ai;etienne.metzger@mistralai.com
+Jonathan Benisty,jonathan.benisty@mistral.ai;jonathan.benisty@mistralai.com
+Lauren Pointon,lauren.pointon@mistral.ai;lauren.pointon@mistralai.com
+Alejandro Carrasco Hernandez,alejandro.carrasco@mistral.ai;alejandro.carrascohernandez@mistralai.com
+Stephen Rice,stephen.rice@mistral.ai;stephen.rice@mistralai.com
+Alina Constantin,alina.constantin@mistralai.com;alina.constantin@mistral.ai
+Alice Liu,alice.liu@mistral.ai;alice.liu@mistralai.com
+Leonardo Deschaseaux,leonardo@mistral.ai;leonardo.deschaseaux@mistralai.com
+Kevin Lamiral,kevin.lamiral@mistral.ai;kevin.lamiral@mistralai.com
+Houssem Jerbi,houssem.jerbi@mistral.ai;houssem.jerbi@mistralai.com
+Ina Koleva,ina.koleva@mistral.ai;ina.koleva@mistralai.com
+Brian Kaufman,brian.kaufman@mistral.ai;brian.kaufman@mistralai.com
+Marcos Gonzalez,marcos.gonzalez@mistral.ai;marcos.gonzalez@mistralai.com
+Vinh Guyait,vinh.guyait@mistral.ai;vinh.guyait@mistralai.com
+Stephane Renault,stephane.renault@mistral.ai;stephane.renault@mistralai.com
+Christopher Parker,christopher.parker@mistral.ai;christopher.parker@mistralai.com
+Samir Brizini,samir.brizini@mistral.ai;samir.brizini@mistralai.com
+Kayla Nahi,kayla.nahi@mistral.ai;kayla.nahi@mistralai.com
+Jordan Leroux,jordan.leroux@mistral.ai;jordan.leroux@mistralai.com
+Van Phung,van.phung@mistral.ai;van.phung@mistralai.com
+Patricia Wang,patricia.wang@mistral.ai;patricia.wang@mistralai.com
+Amaury Farcy,amaury.farcy@mistral.ai;amaury.farcy@mistralai.com
+Lauriane Opin,lauriane.opin@mistral.ai;lauriane.opin@mistralai.com
+Mathilde Guillaumin,mathilde.guillaumin@mistral.ai;mathilde.guillaumin@mistralai.com
+Julie Mathurin,julie.mathurin@mistral.ai;julie.mathurin@mistralai.com
+Clemence Delattaignant,clemence.delattaignant@mistral.ai;clemence.delattaignant@mistralai.com
+Benjamin Watrinet,benjamin.watrinet@mistral.ai;benjamin.watrinet@mistralai.com
+Sam Crisp,sam.crisp@mistral.ai;sam.crisp@mistralai.com
+Vish Ajith,vish.ajith@mistral.ai;vish.ajith@mistralai.com
+Etienne Metzger,etienne@mistral.ai;etienne.metzger@mistralai.com
+Jonathan Benisty,jonathan.benisty@mistral.ai;jonathan.benisty@mistralai.com
+Lauren Pointon,lauren.pointon@mistral.ai;lauren.pointon@mistralai.com
+Alejandro Carrasco Hernandez,alejandro.carrasco@mistral.ai;alejandro.carrascohernandez@mistralai.com
+Stephen Rice,stephen.rice@mistral.ai;stephen.rice@mistralai.com
+Alina Constantin,alina.constantin@mistralai.com;alina.constantin@mistral.ai
+Alice Liu,alice.liu@mistral.ai;alice.liu@mistralai.com
+Leonardo Deschaseaux,leonardo@mistral.ai;leonardo.deschaseaux@mistralai.com
+Kevin Lamiral,kevin.lamiral@mistral.ai;kevin.lamiral@mistralai.com
+Houssem Jerbi,houssem.jerbi@mistral.ai;houssem.jerbi@mistralai.com
+Ina Koleva,ina.koleva@mistral.ai;ina.koleva@mistralai.com
+Brian Kaufman,brian.kaufman@mistral.ai;brian.kaufman@mistralai.com
+Marcos Gonzalez,marcos.gonzalez@mistral.ai;marcos.gonzalez@mistralai.com
+Vinh Guyait,vinh.guyait@mistral.ai;vinh.guyait@mistralai.com
+Stephane Renault,stephane.renault@mistral.ai;stephane.renault@mistralai.com
+Christopher Parker,christopher.parker@mistral.ai;christopher.parker@mistralai.com
+Samir Brizini,samir.brizini@mistral.ai;samir.brizini@mistralai.com
+Kayla Nahi,kayla.nahi@mistral.ai;kayla.nahi@mistralai.com
+Jordan Leroux,jordan.leroux@mistral.ai;jordan.leroux@mistralai.com
+Van Phung,van.phung@mistral.ai;van.phung@mistralai.com
+Patricia Wang,patricia.wang@mistral.ai;patricia.wang@mistralai.com
+Amaury Farcy,amaury.farcy@mistral.ai;amaury.farcy@mistralai.com
+Lauriane Opin,lauriane.opin@mistral.ai;lauriane.opin@mistralai.com
+Mathilde Guillaumin,mathilde.guillaumin@mistral.ai;mathilde.guillaumin@mistralai.com
+Julie Mathurin,julie.mathurin@mistral.ai;julie.mathurin@mistralai.com
+Clemence Delattaignant,clemence.delattaignant@mistral.ai;clemence.delattaignant@mistralai.com
+Benjamin Watrinet,benjamin.watrinet@mistral.ai;benjamin.watrinet@mistralai.com
+Sam Crisp,sam.crisp@mistral.ai;sam.crisp@mistralai.com
+Vish Ajith,vish.ajith@mistral.ai;vish.ajith@mistralai.com
+Etienne Metzger,etienne@mistral.ai;etienne.metzger@mistralai.com
+Jonathan Benisty,jonathan.benisty@mistral.ai;jonathan.benisty@mistralai.com
+Lauren Pointon,lauren.pointon@mistral.ai;lauren.pointon@mistralai.com
+Alejandro Carrasco Hernandez,alejandro.carrasco@mistral.ai;alejandro.carrascohernandez@mistralai.com
+Stephen Rice,stephen.rice@mistral.ai;stephen.rice@mistralai.com
+Alina Constantin,alina.constantin@mistralai.com;alina.constantin@mistral.ai
+Alice Liu,alice.liu@mistral.ai;alice.liu@mistralai.com
+Leonardo Deschaseaux,leonardo@mistral.ai;leonardo.deschaseaux@mistralai.com
+Kevin Lamiral,kevin.lamiral@mistral.ai;kevin.lamiral@mistralai.com
+Houssem Jerbi,houssem.jerbi@mistral.ai;houssem.jerbi@mistralai.com
+Ina Koleva,ina.koleva@mistral.ai;ina.koleva@mistralai.com
+Brian Kaufman,brian.kaufman@mistral.ai;brian.kaufman@mistralai.com
+Marcos Gonzalez,marcos.gonzalez@mistral.ai;marcos.gonzalez@mistralai.com
+Vinh Guyait,vinh.guyait@mistral.ai;vinh.guyait@mistralai.com
+Stephane Renault,stephane.renault@mistral.ai;stephane.renault@mistralai.com
+Christopher Parker,christopher.parker@mistral.ai;christopher.parker@mistralai.com
+Samir Brizini,samir.brizini@mistral.ai;samir.brizini@mistralai.com
+Kayla Nahi,kayla.nahi@mistral.ai;kayla.nahi@mistralai.com
+Jordan Leroux,jordan.leroux@mistral.ai;jordan.leroux@mistralai.com
+Van Phung,van.phung@mistral.ai;van.phung@mistralai.com
+Patricia Wang,patricia.wang@mistral.ai;patricia.wang@mistralai.com
+Amaury Farcy,amaury.farcy@mistral.ai;amaury.farcy@mistralai.com
+Lauriane Opin,lauriane.opin@mistral.ai;lauriane.opin@mistralai.com
+Mathilde Guillaumin,mathilde.guillaumin@mistral.ai;mathilde.guillaumin@mistralai.com
+Julie Mathurin,julie.mathurin@mistral.ai;julie.mathurin@mistralai.com
+Clemence Delattaignant,clemence.delattaignant@mistral.ai;clemence.delattaignant@mistralai.com

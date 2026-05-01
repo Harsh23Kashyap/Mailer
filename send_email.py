@@ -26,9 +26,155 @@ def _sf(x: float) -> float:
     return x * getattr(config, "SLOW_FACTOR", 1)
 
 
-# ======================
+def _schedule_preset_text(preset: str) -> str:
+    mapping = {
+        "tomorrow_morning": "Tomorrow morning",
+        "tomorrow_afternoon": "Tomorrow afternoon",
+        "monday_morning": "Monday morning",
+    }
+    return mapping.get((preset or "").strip().lower(), "")
+
+
+def schedule_email_with_gmail_preset(sb, preset: str) -> bool:
+    """
+    Use Gmail's built-in "Schedule send" preset menu.
+    Supported presets:
+      - tomorrow_morning
+      - tomorrow_afternoon
+      - monday_morning
+    """
+    from selenium.webdriver.common.by import By
+
+    target_text = _schedule_preset_text(preset)
+    if not target_text:
+        print(f"   Unknown GMAIL_SCHEDULE_PRESET='{preset}'. Falling back to Send now.")
+        return False
+
+    print(f"   Trying Gmail Schedule send preset: {target_text}")
+    try:
+        lower_xpath = "translate(normalize-space(.), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz')"
+        target_lower = target_text.lower()
+        def _click_first_displayed(xpath_list: list[str], step_label: str) -> bool:
+            for xp in xpath_list:
+                try:
+                    for el in sb.driver.find_elements(By.XPATH, xp):
+                        try:
+                            if el.is_displayed():
+                                sb.driver.execute_script("arguments[0].scrollIntoView({block:'center'});", el)
+                                time.sleep(_sf(0.2))
+                                sb.driver.execute_script("arguments[0].click();", el)
+                                time.sleep(_sf(0.4))
+                                print(f"   {step_label}")
+                                return True
+                        except Exception:
+                            continue
+                except Exception:
+                    continue
+            return False
+
+        def _click_preset_anywhere() -> bool:
+            preset_xpaths = []
+            preset_index = None
+            if target_lower == "monday morning":
+                preset_xpaths.append("/html/body/div[58]/div[2]/div/div/div[2]/div/div[2]/div[3]")
+                preset_index = 3
+            elif target_lower == "tomorrow morning":
+                preset_xpaths.append("/html/body/div[58]/div[2]/div/div/div[2]/div/div[2]/div[1]")
+                preset_index = 1
+            elif target_lower == "tomorrow afternoon":
+                preset_xpaths.append("/html/body/div[58]/div[2]/div/div/div[2]/div/div[2]/div[2]")
+                preset_index = 2
+            preset_xpaths.append(
+                f"//*[self::button or self::div or self::span][contains({lower_xpath}, '{target_lower}') or contains(@class,'Aj')]"
+            )
+            for xp in preset_xpaths:
+                try:
+                    for el in sb.driver.find_elements(By.XPATH, xp):
+                        try:
+                            txt = (el.text or "").strip().lower()
+                            if el.is_displayed() and (target_lower in txt or "morning" in txt or "afternoon" in txt):
+                                sb.driver.execute_script("arguments[0].click();", el)
+                                time.sleep(_sf(0.6))
+                                return True
+                        except Exception:
+                            continue
+                except Exception:
+                    continue
+
+            # Index-based fallback on visible preset cards (works even when text differs by locale/date format).
+            try:
+                if preset_index is not None:
+                    cards = sb.driver.find_elements(By.XPATH, "//div[contains(@class,'Aj')]")
+                    visible_cards = []
+                    for c in cards:
+                        try:
+                            if c.is_displayed():
+                                visible_cards.append(c)
+                        except Exception:
+                            continue
+                    if len(visible_cards) >= preset_index:
+                        target_card = visible_cards[preset_index - 1]
+                        sb.driver.execute_script("arguments[0].scrollIntoView({block:'center'});", target_card)
+                        time.sleep(_sf(0.2))
+                        sb.driver.execute_script("arguments[0].click();", target_card)
+                        time.sleep(_sf(0.6))
+                        return True
+            except Exception:
+                pass
+            return False
+
+        arrow_xpaths = [
+            "/html/body/div[34]/div[2]/div/div/div[1]/div/div[1]/div[1]/div/div/div/div[2]/div/div/div[4]/table/tbody/tr/td[2]/table/tbody/tr[2]/td/div/div/div[4]/table/tbody/tr/td[1]/div/div[2]/div[2]/div",
+            "/html/body/div[28]/div[2]/div/div/div[1]/div[2]/div[1]/div[1]/div/div/div/div[2]/div/div/div[4]/table/tbody/tr/td[2]/table/tbody/tr[2]/td/div/div/div[4]/table/tbody/tr/td[1]/div/div[2]/div[2]/div",
+            "//*[contains(@class,'G-asx')]",
+        ]
+        schedule_entry_xpaths = [
+            "/html/body/div[34]/div[2]/div/div/div[1]/div/div[1]/div[1]/div/div/div/div[2]/div/div/div[7]/div/div/div",
+            f"//*[(@role='menuitem' or @role='option' or @role='button' or contains(@class,'J-N-Jz')) and contains({lower_xpath}, 'schedule send')]",
+            "//div[contains(@class,'J-N-Jz') and .//img[@role='menuitem'] and contains(translate(normalize-space(.), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz'), 'schedule send')]",
+            "//div[contains(@class,'J-N-Jz') and .//img[@role='menuitem'] and contains(translate(., 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz'), 'schedule send')]",
+            "//*[contains(translate(., 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz'), 'schedule send') and (self::div or self::span)]",
+        ]
+        schedule_menu_visible_xpath = "//*[contains(translate(., 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz'), 'schedule send')]"
+
+        for attempt in range(1, 7):
+            print(f"   Schedule attempt {attempt}/6")
+
+            # Strict user-requested path only: arrow -> schedule send -> preset.
+            arrow_clicked = _click_first_displayed(arrow_xpaths, "Clicked send arrow")
+            if not arrow_clicked:
+                print("   Could not click send arrow")
+                time.sleep(_sf(0.5))
+                continue
+
+            menu_open = len(sb.driver.find_elements(By.XPATH, schedule_menu_visible_xpath)) > 0
+            if menu_open:
+                print("   Send options menu appears open")
+            else:
+                print("   Send options menu not detected after arrow click")
+                time.sleep(_sf(0.5))
+                continue
+
+            schedule_clicked = _click_first_displayed(schedule_entry_xpaths, "Clicked 'Schedule send'")
+            if not schedule_clicked:
+                print("   Could not click 'Schedule send'")
+                time.sleep(_sf(0.5))
+                continue
+
+            if _click_preset_anywhere():
+                print(f"   Gmail schedule preset selected: {target_text} (arrow path)")
+                return True
+
+            time.sleep(_sf(0.5))
+
+        print(f"   Could not find preset option after retries: {target_text}")
+        return False
+    except Exception as e:
+        print(f"   Schedule-send flow failed: {str(e)[:80]}...")
+        return False
+
+
 # TEMPLATE BUILDER
-# ======================
 
 _NULL_LIKE = {"", "null", "none", "nil", "na", "n/a", "undefined", "-"}
 
@@ -108,7 +254,7 @@ def _build_template_context(row: dict) -> tuple[dict[str, str], list[str], list[
         if len(role_parts) > 1
         else role_parts[0]
     )
-    # Role name(s) only, no job IDs — use in subject lines to avoid "Software Engineer 2 (200024462/...) at Microsoft"
+    # Role name(s) only, no job IDs - use in subject lines to avoid "Software Engineer 2 (200024462/...) at Microsoft"
     role_only = (
         ", ".join(roles[:-1]) + " and " + roles[-1]
         if len(roles) > 1
@@ -142,9 +288,7 @@ def build_email(row: dict, index: int) -> tuple[str, str]:
     return subject, body
 
 
-# ======================
 # PREVIEW (NO BROWSER)
-# ======================
 
 def preview_templates(rows: int = 1) -> None:
     """Print how each template renders for the first N CSV rows."""
@@ -164,7 +308,7 @@ def preview_templates(rows: int = 1) -> None:
 
             if None in row and row[None]:
                 print("\n" + "=" * 70)
-                print(f"ROW {idx + 1} — CSV COLUMN MISMATCH (extra columns detected)")
+                print(f"ROW {idx + 1} - CSV COLUMN MISMATCH (extra columns detected)")
                 print("Fix: wrap comma-containing fields in double quotes.")
                 print("=" * 70 + "\n")
                 printed += 1
@@ -178,7 +322,7 @@ def preview_templates(rows: int = 1) -> None:
             # Same validation rules we use before sending
             if len(roles) > 1 and job_ids and len(job_ids) not in (1, len(roles)):
                 print("\n" + "=" * 70)
-                print(f"ROW {idx + 1} — {name} ({email})")
+                print(f"ROW {idx + 1} - {name} ({email})")
                 print(f"ROLE COUNT = {len(roles)} | JOB_ID COUNT = {len(job_ids)}  -> INVALID")
                 print("Fix: make job_id empty, a single id, or the same count as roles.")
                 print("=" * 70 + "\n")
@@ -186,7 +330,7 @@ def preview_templates(rows: int = 1) -> None:
                 continue
 
             print("\n" + "=" * 70)
-            print(f"ROW {idx + 1} — {name} ({email})")
+            print(f"ROW {idx + 1} - {name} ({email})")
             print(f"company: {context['company']}")
             print(f"role: {context['role']}")
             print(f"role_display: {context['role_display']}")
@@ -208,9 +352,7 @@ def preview_templates(rows: int = 1) -> None:
             printed += 1
 
 
-# ======================
 # LOGGING HELPERS
-# ======================
 
 def _write_company_contact_lists(rows: list[dict]) -> None:
     """
@@ -375,9 +517,7 @@ def _clean_jobs_csv_for_repeat_policy(
 
     return cleaned_rows, removed_repeat, removed_malformed
 
-# ======================
 # GMAIL UI AUTOMATION
-# ======================
 
 def login_gmail(sb) -> bool:
     if not p2.SENDER_EMAIL:
@@ -406,7 +546,7 @@ def login_gmail(sb) -> bool:
         for i in range(wait_sec, 0, -1):
             print(f"  Continuing in {i} seconds...", end="\r", flush=True)
             time.sleep(_sf(1))
-        print("\n  ✅ Auto-continuing...")
+        print("\n   Auto-continuing...")
     else:
         input("Press Enter here after you finish verification to continue...")
 
@@ -444,7 +584,7 @@ def _wait_for_gmail_url(sb, timeout_sec: int = 45) -> bool:
         if "mail.google.com" in url:
             return True
         if "chrome://" in url or "signin-dice" in url or "chrome-signin" in url:
-            print("  ⚠️  Browser extension (e.g. 1Password) intercepted navigation. Retrying...")
+            print("    Browser extension (e.g. 1Password) intercepted navigation. Retrying...")
             time.sleep(2)
             sb.uc_open(GMAIL_INBOX_URL)
             time.sleep(3)
@@ -503,15 +643,13 @@ def scroll_inbox(sb) -> None:
         pass
 
 
-# ======================
 # LINKEDIN CONNECTION REQUESTS
-# ======================
 
 def _linkedin_sleep(min_sec: float, max_sec: float) -> None:
     """Random delay for anti-ban; scaled by SLOW_FACTOR. Logs when > 2s."""
     delay = _sf(random.uniform(min_sec, max_sec))
     if delay >= 2.0:
-        print(f"  ⏳ Waiting {delay:.1f}s (random)...")
+        print(f"   Waiting {delay:.1f}s (random)...")
     time.sleep(delay)
 
 
@@ -541,7 +679,7 @@ def login_linkedin(sb) -> bool:
         for i in range(wait_sec, 0, -1):
             print(f"  Continuing in {i} seconds...", end="\r", flush=True)
             time.sleep(_sf(1))
-        print("\n  ✅ Auto-continuing...")
+        print("\n   Auto-continuing...")
     else:
         input("Press Enter here after you finish 2FA/verification to continue...")
 
@@ -689,7 +827,7 @@ def _linkedin_send_connection_and_dismiss_note(sb) -> bool:
         except Exception:
             pass
 
-        # "Send without a note" — try every possible way, prioritizing JS click to bypass interception
+        # "Send without a note" - try every possible way, prioritizing JS click to bypass interception
         def try_click(el):
             if not el:
                 return False
@@ -836,7 +974,7 @@ def _linkedin_send_connection_and_dismiss_note(sb) -> bool:
 def _linkedin_extract_name_for_button(sb, btn) -> tuple[str, str]:
     """
     Best-effort extraction of the profile name associated with a Connect button.
-    Returns (first_name, last_name) — may be empty strings if not found.
+    Returns (first_name, last_name) - may be empty strings if not found.
     """
     try:
         from selenium.webdriver.common.by import By
@@ -1027,9 +1165,9 @@ def _linkedin_run_connection_search(
                         btn.click()
                     _linkedin_send_connection_and_dismiss_note(sb)
                     sent_count += 1
-                    print(f"  ✅ Connection request sent ({sent_count} total)")
+                    print(f"   Connection request sent ({sent_count} total)")
                 else:
-                    print("  ℹ️ Extract-only mode: not sending connection request.")
+                    print("   Extract-only mode: not sending connection request.")
 
                 connections_this_page += 1
 
@@ -1039,7 +1177,7 @@ def _linkedin_run_connection_search(
                     log_rows.append((position, first_name, last_name))
             except Exception as e:
                 failed_count += 1
-                print(f"  ❌ Failed to click Connect: {e}")
+                print(f"   Failed to click Connect: {e}")
             _linkedin_sleep(p2.LINKEDIN_CONNECTION_DELAY_MIN_SECONDS, p2.LINKEDIN_CONNECTION_DELAY_MAX_SECONDS)
 
         if page_num < pages - 1:
@@ -1073,9 +1211,9 @@ def send_linkedin_connections(sb, position: str, company: str, pages: int) -> di
 
 
 def find_and_type_to_field(sb, to_email: str) -> bool:
-    print("  📝 Looking for 'To' field...")
+    print("   Looking for 'To' field...")
 
-    print("  🔄 Trying JavaScript method for 'To' field...")
+    print("   Trying JavaScript method for 'To' field...")
     try:
         js_code = """
         var inputs = document.querySelectorAll('input[aria-label="To recipients"]');
@@ -1091,13 +1229,13 @@ def find_and_type_to_field(sb, to_email: str) -> bool:
         """
         result = sb.execute_script(js_code, to_email)
         if result:
-            print("  ✅ JavaScript method succeeded for 'To' field")
+            print("   JavaScript method succeeded for 'To' field")
             time.sleep(_sf(0.3))
             return True
         else:
-            print("  ✗ JavaScript method found no visible 'To' field")
+            print("   JavaScript method found no visible 'To' field")
     except Exception as e:
-        print(f"  ✗ JavaScript method failed: {str(e)[:50]}...")
+        print(f"   JavaScript method failed: {str(e)[:50]}...")
 
     selectors = [
         "input[role='combobox'][aria-label='To recipients']",
@@ -1108,47 +1246,47 @@ def find_and_type_to_field(sb, to_email: str) -> bool:
         "input.agP[aria-label='To recipients']",
     ]
 
-    print("  🔄 Trying selector fallbacks for 'To' field...")
+    print("   Trying selector fallbacks for 'To' field...")
     for idx, selector in enumerate(selectors, 1):
         try:
-            print(f"  ⏳ Trying selector {idx}/{len(selectors)} for 'To' field (waiting up to 5s)...")
+            print(f"   Trying selector {idx}/{len(selectors)} for 'To' field (waiting up to 5s)...")
             sb.wait_for_element_visible(selector, timeout=5)
-            print(f"  ✓ Found 'To' field with selector {idx}")
+            print(f"   Found 'To' field with selector {idx}")
 
             try:
-                print("  🖱️  Clicking 'To' field to focus...")
+                print("    Clicking 'To' field to focus...")
                 sb.click(selector)
                 time.sleep(_sf(0.2))
             except Exception as e:
-                print(f"  ⚠️  Could not click 'To' field (continuing anyway): {e}")
+                print(f"    Could not click 'To' field (continuing anyway): {e}")
 
-            print(f"  ⌨️  Typing email address: {to_email}")
+            print(f"    Typing email address: {to_email}")
             sb.type(selector, to_email)
-            print("  ✅ Successfully filled 'To' field")
+            print("   Successfully filled 'To' field")
             return True
 
         except Exception as e:
-            print(f"  ✗ Selector {idx} failed: {str(e)[:50]}...")
+            print(f"   Selector {idx} failed: {str(e)[:50]}...")
             continue
 
-    print("  🔄 Trying final fallback: searching all inputs with 'To' in aria-label...")
+    print("   Trying final fallback: searching all inputs with 'To' in aria-label...")
     try:
         all_inputs = sb.find_elements("input[aria-label*='To']")
         for inp in all_inputs:
             try:
                 if inp.is_displayed():
-                    print("  🖱️  Clicking found input...")
+                    print("    Clicking found input...")
                     inp.click()
                     time.sleep(_sf(0.2))
-                    print(f"  ⌨️  Typing email: {to_email}")
+                    print(f"    Typing email: {to_email}")
                     inp.send_keys(to_email)
-                    print("  ✅ Final fallback succeeded for 'To' field")
+                    print("   Final fallback succeeded for 'To' field")
                     return True
             except Exception:
                 continue
-        print("  ✗ Final fallback found no usable input")
+        print("   Final fallback found no usable input")
     except Exception as e:
-        print(f"  ✗ Final fallback failed: {str(e)[:50]}...")
+        print(f"   Final fallback failed: {str(e)[:50]}...")
 
     raise Exception("Could not find or interact with 'To' field after trying all strategies")
 
@@ -1158,7 +1296,7 @@ def find_and_type_cc_field(sb, cc_emails: list[str]) -> bool:
     if not cc_emails:
         return True
     cc_str = ", ".join(cc_emails)
-    print(f"  📝 Adding CC: {cc_str[:60]}{'...' if len(cc_str) > 60 else ''}")
+    print(f"   Adding CC: {cc_str[:60]}{'...' if len(cc_str) > 60 else ''}")
 
     # Click "Cc" link to expand CC row (Gmail: span with aria-label="Add Cc recipients ‪(⌘⇧C)‬")
     clicked = False
@@ -1202,7 +1340,7 @@ def find_and_type_cc_field(sb, cc_emails: list[str]) -> bool:
         return false;
         """
         if sb.execute_script(js_code, cc_str):
-            print("  ✅ Successfully filled CC field (JavaScript)")
+            print("   Successfully filled CC field (JavaScript)")
             return True
     except Exception:
         pass
@@ -1220,18 +1358,18 @@ def find_and_type_cc_field(sb, cc_emails: list[str]) -> bool:
                 el.click()
                 time.sleep(_sf(0.2))
                 el.send_keys(cc_str)
-                print("  ✅ Successfully filled CC field")
+                print("   Successfully filled CC field")
                 return True
         except Exception:
             continue
-    print("  ⚠️  Could not find CC field; sending To only")
+    print("    Could not find CC field; sending To only")
     return False
 
 
 def find_and_type_subject_field(sb, subject: str) -> bool:
-    print("  📝 Looking for 'Subject' field...")
+    print("   Looking for 'Subject' field...")
 
-    print("  🔄 Trying JavaScript method for 'Subject' field...")
+    print("   Trying JavaScript method for 'Subject' field...")
     try:
         js_code = """
         var inputs = document.querySelectorAll('input[name="subjectbox"]');
@@ -1250,13 +1388,13 @@ def find_and_type_subject_field(sb, subject: str) -> bool:
         """
         result = sb.execute_script(js_code, subject)
         if result:
-            print("  ✅ JavaScript method succeeded for 'Subject' field")
+            print("   JavaScript method succeeded for 'Subject' field")
             time.sleep(_sf(0.3))
             return True
         else:
-            print("  ✗ JavaScript method found no visible 'Subject' field")
+            print("   JavaScript method found no visible 'Subject' field")
     except Exception as e:
-        print(f"  ✗ JavaScript method failed: {str(e)[:50]}...")
+        print(f"   JavaScript method failed: {str(e)[:50]}...")
 
     selectors = [
         "input[name='subjectbox'][aria-label='Subject']",
@@ -1269,30 +1407,30 @@ def find_and_type_subject_field(sb, subject: str) -> bool:
         "input[type='text'][name='subjectbox']",
     ]
 
-    print("  🔄 Trying selector fallbacks for 'Subject' field...")
+    print("   Trying selector fallbacks for 'Subject' field...")
     for idx, selector in enumerate(selectors, 1):
         try:
-            print(f"  ⏳ Trying selector {idx}/{len(selectors)} for 'Subject' field (waiting up to 5s)...")
+            print(f"   Trying selector {idx}/{len(selectors)} for 'Subject' field (waiting up to 5s)...")
             sb.wait_for_element_visible(selector, timeout=5)
-            print(f"  ✓ Found 'Subject' field with selector {idx}")
+            print(f"   Found 'Subject' field with selector {idx}")
 
             try:
-                print("  🖱️  Clicking 'Subject' field to focus...")
+                print("    Clicking 'Subject' field to focus...")
                 sb.click(selector)
                 time.sleep(_sf(0.2))
             except Exception as e:
-                print(f"  ⚠️  Could not click 'Subject' field (continuing anyway): {e}")
+                print(f"    Could not click 'Subject' field (continuing anyway): {e}")
 
-            print(f"  ⌨️  Typing subject: {subject[:50]}...")
+            print(f"    Typing subject: {subject[:50]}...")
             sb.type(selector, subject)
-            print("  ✅ Successfully filled 'Subject' field")
+            print("   Successfully filled 'Subject' field")
             return True
 
         except Exception as e:
-            print(f"  ✗ Selector {idx} failed: {str(e)[:50]}...")
+            print(f"   Selector {idx} failed: {str(e)[:50]}...")
             continue
 
-    print("  🔄 Trying final fallback: searching all inputs for 'Subject'...")
+    print("   Trying final fallback: searching all inputs for 'Subject'...")
     try:
         all_inputs = sb.find_elements("input")
         for inp in all_inputs:
@@ -1302,18 +1440,18 @@ def find_and_type_subject_field(sb, subject: str) -> bool:
                     aria_label = inp.get_attribute("aria-label") or ""
                     name = inp.get_attribute("name") or ""
                     if "subject" in placeholder.lower() or "subject" in aria_label.lower() or "subjectbox" in name.lower():
-                        print("  🖱️  Clicking found input...")
+                        print("    Clicking found input...")
                         inp.click()
                         time.sleep(_sf(0.2))
-                        print(f"  ⌨️  Typing subject: {subject[:50]}...")
+                        print(f"    Typing subject: {subject[:50]}...")
                         inp.send_keys(subject)
-                        print("  ✅ Final fallback succeeded for 'Subject' field")
+                        print("   Final fallback succeeded for 'Subject' field")
                         return True
             except Exception:
                 continue
-        print("  ✗ Final fallback found no usable input")
+        print("   Final fallback found no usable input")
     except Exception as e:
-        print(f"  ✗ Final fallback failed: {str(e)[:50]}...")
+        print(f"   Final fallback failed: {str(e)[:50]}...")
 
     raise Exception("Could not find or interact with 'Subject' field after trying all strategies")
 
@@ -1447,11 +1585,11 @@ def _paste_body_via_clipboard(sb, body: str, element) -> bool:
 def find_and_type_body_field(sb, body: str) -> bool:
     from selenium.webdriver.common.keys import Keys
 
-    print("  📝 Looking for 'Body' field...")
+    print("   Looking for 'Body' field...")
 
     has_fmt = any(s[0] != "normal" for s in _parse_formatted_segments(body))
     if not has_fmt:
-        print("  🔄 Trying innerText (no Trusted Types)...")
+        print("   Trying innerText (no Trusted Types)...")
         try:
             result = sb.execute_script(
                 """
@@ -1470,11 +1608,11 @@ def find_and_type_body_field(sb, body: str) -> bool:
                 body,
             )
             if result:
-                print("  ✅ innerText succeeded for 'Body' field")
+                print("   innerText succeeded for 'Body' field")
                 time.sleep(_sf(0.2))
                 return True
         except Exception as e:
-            print(f"  ✗ innerText failed: {str(e)[:60]}...")
+            print(f"   innerText failed: {str(e)[:60]}...")
 
     selectors = [
         "div[aria-label='Message Body'][contenteditable='true'][role='textbox']",
@@ -1487,22 +1625,22 @@ def find_and_type_body_field(sb, body: str) -> bool:
         "div.editable[aria-label='Message Body']",
     ]
 
-    print("  🔄 Trying selector fallbacks for 'Body' field...")
+    print("   Trying selector fallbacks for 'Body' field...")
     for idx, selector in enumerate(selectors, 1):
         try:
-            print(f"  ⏳ Trying selector {idx}/{len(selectors)} for 'Body' field (waiting up to 5s)...")
+            print(f"   Trying selector {idx}/{len(selectors)} for 'Body' field (waiting up to 5s)...")
             sb.wait_for_element_visible(selector, timeout=5)
-            print(f"  ✓ Found 'Body' field with selector {idx}")
+            print(f"   Found 'Body' field with selector {idx}")
 
             try:
-                print("  🖱️  Clicking 'Body' field to focus...")
+                print("    Clicking 'Body' field to focus...")
                 sb.click(selector)
                 time.sleep(_sf(0.2))
             except Exception as e:
-                print(f"  ⚠️  Could not click 'Body' field (continuing anyway): {e}")
+                print(f"    Could not click 'Body' field (continuing anyway): {e}")
 
             body_preview = body[:50] + "..." if len(body) > 50 else body
-            print(f"  ⌨️  Filling body ({len(body)} chars): {body_preview}")
+            print(f"    Filling body ({len(body)} chars): {body_preview}")
 
             element = sb.find_element(selector)
             methods = []
@@ -1515,34 +1653,34 @@ def find_and_type_body_field(sb, body: str) -> bool:
             for method_name, try_fn in methods:
                 try:
                     if try_fn():
-                        print(f"  ✅ Filled 'Body' field via {method_name}")
+                        print(f"   Filled 'Body' field via {method_name}")
                         return True
                 except Exception as e:
-                    print(f"  ⚠️  {method_name} failed: {e}")
-            print("  ⚠️  Falling back to character-by-character typing...")
+                    print(f"    {method_name} failed: {e}")
+            print("    Falling back to character-by-character typing...")
             for char in body:
                 if char == "\n":
                     element.send_keys(Keys.RETURN)
                 else:
                     element.send_keys(char)
-            print("  ✅ Filled 'Body' field (character-by-character)")
+            print("   Filled 'Body' field (character-by-character)")
             return True
 
         except Exception as e:
-            print(f"  ✗ Selector {idx} failed: {str(e)[:50]}...")
+            print(f"   Selector {idx} failed: {str(e)[:50]}...")
             continue
 
-    print("  🔄 Trying final fallback: searching all divs for 'Message Body'...")
+    print("   Trying final fallback: searching all divs for 'Message Body'...")
     try:
         all_divs = sb.find_elements("div[aria-label*='Message Body']")
         for div in all_divs:
             try:
                 if div.is_displayed():
-                    print("  🖱️  Clicking found div...")
+                    print("    Clicking found div...")
                     div.click()
                     time.sleep(_sf(0.2))
                     body_preview = body[:50] + "..." if len(body) > 50 else body
-                    print(f"  ⌨️  Filling body ({len(body)} chars): {body_preview}")
+                    print(f"    Filling body ({len(body)} chars): {body_preview}")
                     methods = []
                     if any(s[0] != "normal" for s in _parse_formatted_segments(body)):
                         methods.append(("formatted typing", lambda d=div: _type_formatted_body(sb, d, body)))
@@ -1553,7 +1691,7 @@ def find_and_type_body_field(sb, body: str) -> bool:
                     for method_name, try_fn in methods:
                         try:
                             if try_fn():
-                                print(f"  ✅ Final fallback succeeded via {method_name}")
+                                print(f"   Final fallback succeeded via {method_name}")
                                 return True
                         except Exception:
                             pass
@@ -1562,21 +1700,21 @@ def find_and_type_body_field(sb, body: str) -> bool:
                             div.send_keys(Keys.RETURN)
                         else:
                             div.send_keys(char)
-                    print("  ✅ Final fallback succeeded (character-by-character)")
+                    print("   Final fallback succeeded (character-by-character)")
                     return True
             except Exception:
                 continue
-        print("  ✗ Final fallback found no usable div")
+        print("   Final fallback found no usable div")
     except Exception as e:
-        print(f"  ✗ Final fallback failed: {str(e)[:50]}...")
+        print(f"   Final fallback failed: {str(e)[:50]}...")
 
     raise Exception("Could not find or interact with 'Body' field after trying all strategies")
 
 
 def find_and_click_send_button(sb) -> bool:
-    print("  📝 Looking for 'Send' button...")
+    print("   Looking for 'Send' button...")
 
-    print("  🔄 Trying JavaScript method for 'Send' button...")
+    print("   Trying JavaScript method for 'Send' button...")
     try:
         js_code = """
         var buttons = document.querySelectorAll('div[role="button"]');
@@ -1593,13 +1731,13 @@ def find_and_click_send_button(sb) -> bool:
         """
         result = sb.execute_script(js_code)
         if result:
-            print("  ✅ JavaScript method succeeded for 'Send' button")
+            print("   JavaScript method succeeded for 'Send' button")
             time.sleep(_sf(0.3))
             return True
         else:
-            print("  ✗ JavaScript method found no 'Send' button")
+            print("   JavaScript method found no 'Send' button")
     except Exception as e:
-        print(f"  ✗ JavaScript method failed: {str(e)[:50]}...")
+        print(f"   JavaScript method failed: {str(e)[:50]}...")
 
     selectors = [
         "div[role='button'][data-tooltip^='Send']",
@@ -1610,23 +1748,23 @@ def find_and_click_send_button(sb) -> bool:
         "div.T-I.J-J5-Ji.aoO[role='button']",
     ]
 
-    print("  🔄 Trying selector fallbacks for 'Send' button...")
+    print("   Trying selector fallbacks for 'Send' button...")
     for idx, selector in enumerate(selectors, 1):
         try:
-            print(f"  ⏳ Trying selector {idx}/{len(selectors)} for 'Send' button (waiting up to 5s)...")
+            print(f"   Trying selector {idx}/{len(selectors)} for 'Send' button (waiting up to 5s)...")
             sb.wait_for_element_visible(selector, timeout=5)
-            print(f"  ✓ Found 'Send' button with selector {idx}")
+            print(f"   Found 'Send' button with selector {idx}")
 
-            print("  🖱️  Clicking 'Send' button...")
+            print("    Clicking 'Send' button...")
             sb.click(selector)
-            print("  ✅ Successfully clicked 'Send' button")
+            print("   Successfully clicked 'Send' button")
             return True
 
         except Exception as e:
-            print(f"  ✗ Selector {idx} failed: {str(e)[:50]}...")
+            print(f"   Selector {idx} failed: {str(e)[:50]}...")
             continue
 
-    print("  🔄 Trying final fallback: searching all buttons for 'Send'...")
+    print("   Trying final fallback: searching all buttons for 'Send'...")
     try:
         all_buttons = sb.find_elements("div[role='button']")
         for btn in all_buttons:
@@ -1636,17 +1774,17 @@ def find_and_click_send_button(sb) -> bool:
                     aria_label = btn.get_attribute("aria-label") or ""
                     text = btn.text or ""
                     if "send" in tooltip.lower() or "send" in aria_label.lower() or "send" in text.lower():
-                        print("  🖱️  Clicking found button...")
+                        print("    Clicking found button...")
                         btn.click()
-                        print("  ✅ Final fallback succeeded for 'Send' button")
+                        print("   Final fallback succeeded for 'Send' button")
                         return True
             except Exception:
                 continue
-        print("  ✗ Final fallback found no usable 'Send' button")
+        print("   Final fallback found no usable 'Send' button")
     except Exception as e:
-        print(f"  ✗ Final fallback failed: {str(e)[:50]}...")
+        print(f"   Final fallback failed: {str(e)[:50]}...")
 
-    print("  ❌ Could not find or click 'Send' button after trying all strategies")
+    print("   Could not find or click 'Send' button after trying all strategies")
     return False
 
 
@@ -1672,17 +1810,17 @@ def _click_compose_button(sb) -> bool:
 def send_email_via_gmail_ui(
     sb, to_email: str, subject: str, body: str, cc_emails: list[str] | None = None
 ) -> bool:
-    print(f"\n📧 Starting email composition for: {to_email}" + (f" (CC: {len(cc_emails or [])} extra)" if cc_emails else ""))
+    print(f"\n Starting email composition for: {to_email}" + (f" (CC: {len(cc_emails or [])} extra)" if cc_emails else ""))
     try:
-        print("  🖱️  Clicking Compose button...")
+        print("    Clicking Compose button...")
         clicked = _click_compose_button(sb)
         if not clicked:
-            print("  ⚠️  All Compose selectors failed.")
+            print("    All Compose selectors failed.")
             raise Exception("Could not find or click Compose button")
-        print("  ✓ Compose button clicked")
+        print("   Compose button clicked")
 
         wait_time = _sf(random.uniform(1, 2))
-        print(f"  ⏳ Waiting {wait_time:.1f}s for compose window to open...")
+        print(f"   Waiting {wait_time:.1f}s for compose window to open...")
         time.sleep(wait_time)
 
         find_and_type_to_field(sb, to_email)
@@ -1692,34 +1830,35 @@ def send_email_via_gmail_ui(
             find_and_type_cc_field(sb, cc_emails)
 
         delay = _sf(random.uniform(p2.FIELD_DELAY_MIN_SECONDS, p2.FIELD_DELAY_MAX_SECONDS))
-        print(f"  ⏳ Waiting {delay:.1f}s before filling Subject...")
+        print(f"   Waiting {delay:.1f}s before filling Subject...")
         time.sleep(delay)
 
         find_and_type_subject_field(sb, subject)
 
         delay = _sf(random.uniform(p2.BEFORE_BODY_DELAY_MIN_SECONDS, p2.BEFORE_BODY_DELAY_MAX_SECONDS))
-        print(f"  ⏳ Waiting {delay:.1f}s before filling Body (simulating reading subject)...")
+        print(f"   Waiting {delay:.1f}s before filling Body (simulating reading subject)...")
         time.sleep(delay)
 
         find_and_type_body_field(sb, body)
 
         delay = _sf(random.uniform(p2.BEFORE_SEND_DELAY_MIN_SECONDS, p2.BEFORE_SEND_DELAY_MAX_SECONDS))
-        print(f"  ⏳ Waiting {delay:.1f}s before clicking Send (simulating review)...")
+        print(f"   Waiting {delay:.1f}s before clicking Send (simulating review)...")
         time.sleep(delay)
 
         send_success = find_and_click_send_button(sb)
+
         if send_success:
             wait_time = _sf(random.uniform(1, 2))
-            print(f"  ⏳ Waiting {wait_time:.1f}s for email to send...")
+            print(f"   Waiting {wait_time:.1f}s for Gmail action to complete...")
             time.sleep(wait_time)
-            print(f"  ✅ Email composition completed successfully for: {to_email}\n")
+            print(f"   Email composition completed successfully for: {to_email}\n")
             return True
         else:
-            print(f"  ❌ Email composition failed - Send button not clicked for: {to_email}\n")
+            print(f"   Email composition failed - Send button not clicked for: {to_email}\n")
             return False
 
     except Exception as e:
-        print(f"  ❌ Exception during email composition: {str(e)[:100]}...\n")
+        print(f"   Exception during email composition: {str(e)[:100]}...\n")
         return False
 
 
@@ -1738,14 +1877,14 @@ def main() -> None:
 
     repeat_allowed = _as_bool(getattr(config, "REPEAT_ALLOWED", True), default=True)
     if repeat_allowed:
-        print("REPEAT_ALLOWED=True — sending all rows from jobs.csv.")
+        print("REPEAT_ALLOWED=True - sending all rows from jobs.csv.")
     else:
         all_rows, removed_repeat, removed_malformed = _clean_jobs_csv_for_repeat_policy(
             all_rows, jobs_fieldnames
         )
         _write_jobs_csv(all_rows, jobs_fieldnames)
         print(
-            "REPEAT_ALLOWED=False — cleaned jobs.csv before send: "
+            "REPEAT_ALLOWED=False - cleaned jobs.csv before send: "
             f"removed {removed_repeat} previously-contacted rows and "
             f"{removed_malformed} malformed rows."
         )
@@ -1774,11 +1913,11 @@ def main() -> None:
                 if None in row and row[None]:
                     skipped_count += 1
                     print(
-                        f"⏭️  Skipped row due to CSV column mismatch (likely an unquoted comma in a field) {i + 1}/{total_rows}. "
+                        f"  Skipped row due to CSV column mismatch (likely an unquoted comma in a field) {i + 1}/{total_rows}. "
                         "Wrap comma-containing fields in double quotes."
                     )
                     with open(p2.PENDING_LOG, "a") as f:
-                        f.write("csv_column_mismatch — extra columns detected (check quoting)\n")
+                        f.write("csv_column_mismatch - extra columns detected (check quoting)\n")
                     continue
 
                 name = (_safe_get(row, "name") or "").strip()
@@ -1788,9 +1927,9 @@ def main() -> None:
 
                 if not emails:
                     skipped_count += 1
-                    print(f"⏭️  Skipped: {name or 'Unknown'} — email missing {i + 1}/{total_rows}")
+                    print(f"  Skipped: {name or 'Unknown'} - email missing {i + 1}/{total_rows}")
                     with open(p2.PENDING_LOG, "a") as f:
-                        f.write(f"{name or 'Unknown'} — email missing\n")
+                        f.write(f"{name or 'Unknown'} - email missing\n")
                     continue
 
                 try:
@@ -1806,7 +1945,7 @@ def main() -> None:
                         if job_ids and len(job_ids) not in (1, len(roles)):
                             skipped_count += 1
                             print(
-                                f"⏭️  Skipped: {name or 'Unknown'} ({emails[0]}) {i + 1}/{total_rows} — "
+                                f"  Skipped: {name or 'Unknown'} ({emails[0]}) {i + 1}/{total_rows} - "
                                 f"job_id count ({len(job_ids)}) doesn't match role count ({len(roles)})."
                             )
                             with open(p2.PENDING_LOG, "a") as f:
@@ -1821,7 +1960,7 @@ def main() -> None:
                             break_duration = _sf(random.uniform(
                                 p2.BREAK_DURATION_MIN_SECONDS, p2.BREAK_DURATION_MAX_SECONDS
                             ))
-                            print(f"⏸️  Taking a {break_duration:.1f}s break after {i} emails...")
+                            print(f"  Taking a {break_duration:.1f}s break after {i} emails...")
                             time.sleep(break_duration)
 
                             if random.random() < p2.INBOX_SCROLL_PROBABILITY:
@@ -1844,11 +1983,11 @@ def main() -> None:
                                 email_used = candidate_email
                                 break
                             if len(emails) > 1:
-                                print(f"  ⚠️  {candidate_email} failed, trying next guess...")
+                                print(f"    {candidate_email} failed, trying next guess...")
 
                     if send_success:
                         sent_count += 1
-                        print(f"✅ Sent via Gmail UI: {name or 'Unknown'} ({email_used}) {i + 1}/{total_rows} running")
+                        print(f" Sent via Gmail UI: {name or 'Unknown'} ({email_used}) {i + 1}/{total_rows} running")
 
                         with open(p2.SENT_LOG, "a") as f:
                             comp = (_safe_get(row, "company") or "Unknown").strip()
@@ -1858,7 +1997,7 @@ def main() -> None:
                     else:
                         failed_count += 1
                         attempted = ", ".join(emails)
-                        print(f"❌ Failed via Gmail UI: {name} ({attempted}) {i + 1}/{total_rows} running — all guesses failed")
+                        print(f" Failed via Gmail UI: {name} ({attempted}) {i + 1}/{total_rows} running - all guesses failed")
                         with open(p2.PENDING_LOG, "a") as f:
                             f.write(f"{name},{attempted},send_button_failed\n")
 
@@ -1871,17 +2010,17 @@ def main() -> None:
                 except Exception as e:
                     failed_count += 1
                     attempted = ", ".join(emails)
-                    print(f"❌ Failed via Gmail UI: {name} ({attempted}) {i + 1}/{total_rows} running — {e}")
+                    print(f" Failed via Gmail UI: {name} ({attempted}) {i + 1}/{total_rows} running - {e}")
                     with open(p2.PENDING_LOG, "a") as f:
                         f.write(f"{name},{attempted},error: {str(e)}\n")
 
     print("\n" + "=" * 60)
-    print("📊 FINAL SUMMARY")
+    print(" FINAL SUMMARY")
     print("=" * 60)
     print(f"Total emails processed: {total_emails}")
-    print(f"✅ Successfully sent: {sent_count}")
-    print(f"❌ Failed: {failed_count}")
-    print(f"⏭️  Skipped (invalid email): {skipped_count}")
+    print(f" Successfully sent: {sent_count}")
+    print(f" Failed: {failed_count}")
+    print(f"  Skipped (invalid email): {skipped_count}")
     print("=" * 60)
 
     with open(p2.SUMMARY_LOG, "a") as f:
@@ -2097,7 +2236,7 @@ def _linkedin_type_and_send_message(sb, message: str) -> bool:
                 )
             time.sleep(_sf(1))
 
-        # Find message composer — multiple approaches
+        # Find message composer - multiple approaches
         composer_selectors = [
             "div.msg-form__contenteditable",
             "div[contenteditable='true'][aria-label*='message']",
@@ -2205,7 +2344,7 @@ def send_linkedin_messages(sb, position: str, company: str, pages: int) -> dict:
             if label.is_displayed() and "1st" in (label.text or ""):
                 label.click()
                 _linkedin_sleep(1.5, 3.0)
-                print("  ✅ Selected 1st degree filter via XPath")
+                print("   Selected 1st degree filter via XPath")
         except Exception:
             pass
         try:
@@ -2214,7 +2353,7 @@ def send_linkedin_messages(sb, position: str, company: str, pages: int) -> dict:
                 if lbl.is_displayed():
                     lbl.click()
                     _linkedin_sleep(1.5, 3.0)
-                    print("  ✅ Selected 1st degree filter via class _3eded4ad")
+                    print("   Selected 1st degree filter via class _3eded4ad")
                     break
         except Exception:
             pass
@@ -2224,7 +2363,7 @@ def send_linkedin_messages(sb, position: str, company: str, pages: int) -> dict:
                 if lbl.is_displayed() and "1st" in (lbl.text or ""):
                     lbl.click()
                     _linkedin_sleep(1.5, 3.0)
-                    print("  ✅ Selected 1st degree filter via class dedaf99f")
+                    print("   Selected 1st degree filter via class dedaf99f")
                     break
         except Exception:
             pass
@@ -2234,7 +2373,7 @@ def send_linkedin_messages(sb, position: str, company: str, pages: int) -> dict:
                 if lbl.is_displayed():
                     lbl.click()
                     _linkedin_sleep(1.5, 3.0)
-                    print("  ✅ Selected 1st degree filter via label text")
+                    print("   Selected 1st degree filter via label text")
                     break
         except Exception:
             pass
@@ -2244,7 +2383,7 @@ def send_linkedin_messages(sb, position: str, company: str, pages: int) -> dict:
                 if filter_btn and filter_btn[0].is_displayed():
                     filter_btn[0].click()
                     _linkedin_sleep(1.5, 3.0)
-                    print(f"  ✅ Selected 1st degree filter via button: {filter_text}")
+                    print(f"   Selected 1st degree filter via button: {filter_text}")
                     break
             except Exception:
                 continue
@@ -2261,7 +2400,7 @@ def send_linkedin_messages(sb, position: str, company: str, pages: int) -> dict:
                     if apply_btn:
                         apply_btn[0].click()
                         _linkedin_sleep(1.5, 3.5)
-                        print("  ✅ Selected 1st degree filter via All Filters")
+                        print("   Selected 1st degree filter via All Filters")
         except Exception:
             pass
     except Exception:
@@ -2316,10 +2455,10 @@ def send_linkedin_messages(sb, position: str, company: str, pages: int) -> dict:
                                 if _linkedin_type_and_send_message(sb, message):
                                     sent_count += 1
                                     messages_this_page += 1
-                                    print(f"  ✅ Message sent ({sent_count} total)")
+                                    print(f"   Message sent ({sent_count} total)")
                                 else:
                                     failed_count += 1
-                                    print(f"  ❌ Failed to send message")
+                                    print(f"   Failed to send message")
                                 _linkedin_sleep(p2.LINKEDIN_CONNECTION_DELAY_MIN_SECONDS, p2.LINKEDIN_CONNECTION_DELAY_MAX_SECONDS)
                                 continue
                             except Exception:
@@ -2343,13 +2482,13 @@ def send_linkedin_messages(sb, position: str, company: str, pages: int) -> dict:
                 if _linkedin_type_and_send_message(sb, message):
                     sent_count += 1
                     messages_this_page += 1
-                    print(f"  ✅ Message sent ({sent_count} total)")
+                    print(f"   Message sent ({sent_count} total)")
                 else:
                     failed_count += 1
-                    print(f"  ❌ Failed to send message")
+                    print(f"   Failed to send message")
             except Exception as e:
                 failed_count += 1
-                print(f"  ❌ Failed to click Message: {e}")
+                print(f"   Failed to click Message: {e}")
             _linkedin_sleep(p2.LINKEDIN_CONNECTION_DELAY_MIN_SECONDS, p2.LINKEDIN_CONNECTION_DELAY_MAX_SECONDS)
 
         if page_num < pages - 1:
@@ -2381,10 +2520,10 @@ def main_linkedin_messages(position: str, company: str, pages: int) -> None:
         stats = send_linkedin_messages(sb, position=position, company=company, pages=pages)
 
     print("\n" + "=" * 60)
-    print("📊 LINKEDIN MESSAGES SUMMARY")
+    print(" LINKEDIN MESSAGES SUMMARY")
     print("=" * 60)
-    print(f"✅ Messages sent: {stats['sent_count']}")
-    print(f"❌ Failed: {stats['failed_count']}")
+    print(f" Messages sent: {stats['sent_count']}")
+    print(f" Failed: {stats['failed_count']}")
     print("=" * 60)
     time.sleep(_sf(5))
 
@@ -2433,7 +2572,7 @@ def _run_linkedin_connections_with_session(
 
     print(f"📋 Will run connection requests for {len(entries)} search(es):")
     for i, (pos, co, pg) in enumerate(entries, 1):
-        print(f"   {i}. {pos!r} at {co!r} — {pg} page(s)")
+        print(f"   {i}. {pos!r} at {co!r} - {pg} page(s)")
 
     total_sent = 0
     total_failed = 0
@@ -2446,7 +2585,7 @@ def _run_linkedin_connections_with_session(
             or "linkedin.com/in/" in current_url
             or "linkedin.com/mynetwork" in current_url
         ):
-            print("✅ Already on a LinkedIn page, continuing with existing session (if authenticated).")
+            print(" Already on a LinkedIn page, continuing with existing session (if authenticated).")
         else:
             if not login_linkedin(sb):
                 print("Stopping because LinkedIn login did not succeed.")
@@ -2465,7 +2604,7 @@ def _run_linkedin_connections_with_session(
                 getattr(p2, "LINKEDIN_BETWEEN_SEARCHES_MIN", 15),
                 getattr(p2, "LINKEDIN_BETWEEN_SEARCHES_MAX", 45),
             ))
-            print(f"\n⏸️  Break between searches: {break_sec:.1f}s (anti-ban)...")
+            print(f"\n  Break between searches: {break_sec:.1f}s (anti-ban)...")
             time.sleep(break_sec)
         print(
             f"\n{'='*60}\n[{idx}/{len(entries)}] Position: {position!r} | Company: {company!r} | Pages: {pages}\n{'='*60}"
@@ -2531,10 +2670,10 @@ def main_linkedin_connections(extract_names: bool = False, send_requests: bool =
         )
 
     print("\n" + "=" * 60)
-    print("📊 LINKEDIN CONNECTIONS SUMMARY (all searches)")
+    print(" LINKEDIN CONNECTIONS SUMMARY (all searches)")
     print("=" * 60)
-    print(f"✅ Connection requests sent: {stats['total_sent']}")
-    print(f"❌ Failed: {stats['total_failed']}")
+    print(f" Connection requests sent: {stats['total_sent']}")
+    print(f" Failed: {stats['total_failed']}")
     print("=" * 60)
 
     time.sleep(_sf(5))
@@ -2550,7 +2689,7 @@ def main_linkedin_extract_and_connect() -> None:
     p2.LOGS_DIR.mkdir(parents=True, exist_ok=True)
 
     print("=" * 60)
-    print("🔄 Running LinkedIn operations in single session")
+    print(" Running LinkedIn operations in single session")
     print("=" * 60)
     print("Step 1: Extract names only (no connection requests)")
     print("Step 2: Send connection requests")
@@ -2567,7 +2706,7 @@ def main_linkedin_extract_and_connect() -> None:
 
         # Small break between operations
         print("\n" + "=" * 60)
-        print("⏸️  Break between operations (5 seconds)...")
+        print("  Break between operations (5 seconds)...")
         print("=" * 60)
         time.sleep(_sf(5))
 
@@ -2580,7 +2719,7 @@ def main_linkedin_extract_and_connect() -> None:
         )
 
     print("\n" + "=" * 60)
-    print("✅ All operations completed in single session")
+    print(" All operations completed in single session")
     print("=" * 60)
     time.sleep(_sf(5))
 
