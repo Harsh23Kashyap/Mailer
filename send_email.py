@@ -277,10 +277,19 @@ def _build_template_context(row: dict) -> tuple[dict[str, str], list[str], list[
     return context, roles, job_ids
 
 
+def _job_templates_for_company(company: str) -> list:
+    """Use Palantir-only templates when company matches Palantir (see config.JOB_TEMPLATES_PALANTIR)."""
+    c = (company or "").strip().lower()
+    palantir = getattr(config, "JOB_TEMPLATES_PALANTIR", None)
+    if palantir and "palantir" in c:
+        return palantir
+    return config.JOB_TEMPLATES
+
+
 def build_email(row: dict, index: int) -> tuple[str, str]:
     context, _, _ = _build_template_context(row)
 
-    template = random.choice(config.JOB_TEMPLATES)
+    template = random.choice(_job_templates_for_company(context["company"]))
 
     subject = template["subject"].format(**context)
     body = template["body"].format(**context)
@@ -338,7 +347,7 @@ def preview_templates(rows: int = 1) -> None:
             print(f"job_ids: {context['job_ids'] or '(empty)'}")
             print("=" * 70)
 
-            for t_idx, template in enumerate(config.JOB_TEMPLATES, 1):
+            for t_idx, template in enumerate(_job_templates_for_company(context["company"]), 1):
                 subject = template["subject"].format(**context)
                 body = template["body"].format(**context)
 
@@ -2310,7 +2319,8 @@ def send_linkedin_messages(sb, position: str, company: str, pages: int) -> dict:
         return {"sent_count": 0, "skipped_count": 0, "failed_count": 0}
 
     # Build message from email template (remove greeting line, prepend "Hey, looking for...")
-    template = config.JOB_TEMPLATES[0] if config.JOB_TEMPLATES else {"body": ""}
+    templates = _job_templates_for_company(company)
+    template = templates[0] if templates else {"body": ""}
     body_template = template.get("body", "")
     # Remove greeting line (Dear/Hello {first_name},)
     body_template = re.sub(r"^(Dear|Hello)\s*\{first_name\},?\s*\n?", "", body_template, flags=re.IGNORECASE | re.MULTILINE)
@@ -2318,6 +2328,7 @@ def send_linkedin_messages(sb, position: str, company: str, pages: int) -> dict:
     message_body = body_template.format(
         first_name="",  # Not used
         company=company,
+        role=position,
         role_display=position,
         resume_link=p2.RESUME_LINK or "",
         job_id="",
