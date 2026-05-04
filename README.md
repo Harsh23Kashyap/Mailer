@@ -1,26 +1,18 @@
-# Mailer (Mail-Only)
+# Mailer (Beginner Guide)
 
-Automated Gmail sender for job outreach.  
-This branch is configured for **email sending only**.
+This project sends job emails from Gmail using data in a CSV file.
 
-## What To Edit
+## 1) Install once
 
-You only need these files:
-- `variables.env` - sender credentials and resume link
-- `data/jobs.csv` - recipients and job details
-- `user/config.py` - email templates and send behavior
-
-## Setup
-
-From the `Mailer` folder (the one with `send_email.py`):
+Open terminal inside the `Mailer` folder (where `send_email.py` exists), then run:
 
 ```bash
 pip3 install -r requirements.txt
 ```
 
-## Configuration
+## 2) Add your details
 
-Set `variables.env`:
+Open `variables.env` and set:
 
 ```env
 SENDER_EMAIL=your.email@gmail.com
@@ -28,11 +20,9 @@ PASSWORD_EMAIL=your_gmail_password
 RESUME_LINK=https://link-to-your-resume.pdf
 ```
 
-Notes:
-- Uses Gmail web UI automation, so OTP/verification can appear.
-- Use a regular Gmail account with browser login access.
+## 3) Add people to email
 
-## jobs.csv Format
+Open `data/jobs.csv`.
 
 Header must be:
 
@@ -40,56 +30,32 @@ Header must be:
 name,email,company,role,job_id
 ```
 
-Examples:
+Example rows:
 
 ```csv
 Erika Williams,erika@company.com,OpenAI,Software Engineer,1234
 Carlos Johnson,carlos@company.com,Airbnb,Software Engineer,
-Sara Kim,sara@company.com,Meta,"Software Engineer, Backend Engineer","5678, 9012"
 ```
 
-Rules:
-- `job_id` can be empty.
-- Multiple roles are allowed (comma-separated in quotes).
-- Multiple job IDs are allowed (comma or semicolon separated).
-- Multiple recipient emails per row are allowed (comma or semicolon separated).
+## 4) (Optional) Edit email text
 
-## Email Templates
+Open `user/config.py` and edit `JOB_TEMPLATES` if you want different wording.
 
-Edit `JOB_TEMPLATES` in `user/config.py`.
-
-Supported placeholders:
-- `{first_name}`
-- `{company}`
-- `{role}`
-- `{role_display}`
-- `{resume_link}`
-- `{job_id}`
-- `{job_ids}`
-
-Useful settings in `user/config.py`:
-- `AUTOMATIC_CONTINUE`
-- `VERIFICATION_WAIT_SECONDS`
-- `REPEAT_ALLOWED`
-- `MULTI_EMAIL_STRATEGY`
-
-## Run
-
-Send emails:
+## 5) Run sender
 
 ```bash
 python3 send_email.py
 ```
 
-What happens:
+## What the script does
+
 - Opens Gmail in browser
-- Logs in with `variables.env` credentials
-- Sends one row at a time from `data/jobs.csv`
-- Rotates templates and applies pacing delays
-- Writes status logs in `logs/`
+- Logs in using `variables.env`
+- Sends emails from `data/jobs.csv` one by one
+- Saves logs in `logs/`
 
 ## Logs
 
-- `logs/sent.log` - sent entries
-- `logs/pending.log` - failed or pending entries
-- `logs/summary.log` - run summary
+- `logs/sent.log` -> emails sent
+- `logs/pending.log` -> failed/pending
+- `logs/summary.log` -> run summary
