@@ -10,7 +10,6 @@ Run (from the `Mailer/` directory):
 
 from __future__ import annotations
 
-import argparse
 import csv
 import random
 import re
@@ -2736,53 +2735,4 @@ def main_linkedin_extract_and_connect() -> None:
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description="Gmail UI automation sender (jobs-only).")
-    parser.add_argument(
-        "--preview",
-        action="store_true",
-        help="Print how each template renders for the first N CSV rows (no browser).",
-    )
-    parser.add_argument(
-        "--rows",
-        type=int,
-        default=1,
-        help="How many rows from jobs.csv to preview (default: 1).",
-    )
-    parser.add_argument(
-        "--linkedin-connections",
-        action="store_true",
-        help="Send LinkedIn connection requests: position, company, and pages from user/config.py.",
-    )
-    parser.add_argument(
-        "--extract-names",
-        action="store_true",
-        help="Extract names from LinkedIn search results. Use alone for extract-only, or with --linkedin-connections to extract and send.",
-    )
-    parser.add_argument(
-        "--linkedin-messages",
-        action="store_true",
-        help="Send LinkedIn messages to 1st degree connections: position, company, and pages from user/config.py.",
-    )
-
-    args = parser.parse_args()
-
-    if args.linkedin_messages:
-        entries = _parse_linkedin_connection_entries()
-        if not entries:
-            print("No LINKEDIN_POSITION / LINKEDIN_COMPANY / LINKEDIN_PAGES entries in config.")
-        else:
-            position, company, pages = entries[0]
-            main_linkedin_messages(position=position, company=company, pages=pages)
-    elif args.linkedin_connections and args.extract_names:
-        # Both flags: run extract first, then send connections, all in one session
-        main_linkedin_extract_and_connect()
-    elif args.linkedin_connections:
-        # Send connections only (with optional name extraction)
-        main_linkedin_connections(extract_names=args.extract_names, send_requests=True)
-    elif args.extract_names:
-        # Extract-only mode: log names but do NOT send connection requests
-        main_linkedin_connections(extract_names=True, send_requests=False)
-    elif args.preview:
-        preview_templates(rows=args.rows)
-    else:
-        main()
+    main()
