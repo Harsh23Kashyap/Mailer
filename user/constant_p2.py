@@ -34,6 +34,8 @@ if USE_DOTENV:
 SENDER_EMAIL = (os.getenv("SENDER_EMAIL") or "").strip() or ""  # e.g. "your.email@gmail.com"
 PASSWORD_EMAIL = (os.getenv("PASSWORD_EMAIL") or "").strip() or ""  # your Gmail password (UI login)
 RESUME_LINK = (os.getenv("RESUME_LINK") or "").strip() or ""  # link shown in email body
+# Optional: share link for Airbnb-tailored PDF (see variables.env). If empty, Airbnb rows use RESUME_LINK.
+RESUME_LINK_AIRBNB = (os.getenv("RESUME_LINK_AIRBNB") or "").strip() or ""
 
 # LinkedIn (for connection-request automation)
 LINKEDIN_EMAIL = (os.getenv("LINKEDIN_EMAIL") or "").strip() or ""

@@ -10,6 +10,29 @@ Run (from the `Mailer/` directory):
 
 from __future__ import annotations
 
+import os
+import sys
+from pathlib import Path
+
+
+def _reexec_with_project_venv_if_needed() -> None:
+    """Use repo .venv when system python3 lacks dependencies (e.g. python-dotenv)."""
+    try:
+        import dotenv  # noqa: F401
+        return
+    except ModuleNotFoundError:
+        pass
+    repo_root = Path(__file__).resolve().parent.parent
+    venv_py = repo_root / ".venv" / "bin" / "python"
+    if not venv_py.is_file():
+        return
+    if Path(sys.executable).resolve() == venv_py.resolve():
+        return
+    os.execv(venv_py, [str(venv_py), *sys.argv])
+
+
+_reexec_with_project_venv_if_needed()
+
 import argparse
 import csv
 import random
@@ -264,12 +287,17 @@ def _build_template_context(row: dict) -> tuple[dict[str, str], list[str], list[
     first_name = name.split()[0] if name else "there"
     job_id_display = job_ids_for_roles[0] if len(job_ids_for_roles) == 1 else (", ".join(job_ids) if job_ids else "")
 
+    resume_link = (p2.RESUME_LINK or "").strip()
+    airbnb_resume = getattr(p2, "RESUME_LINK_AIRBNB", "") or ""
+    if "airbnb" in (company or "").strip().lower() and airbnb_resume.strip():
+        resume_link = airbnb_resume.strip()
+
     context: dict[str, str] = {
         "first_name": first_name,
         "company": company,
         "role_display": role_display,
         "role": role_only,
-        "resume_link": p2.RESUME_LINK or "",
+        "resume_link": resume_link,
         "job_id": job_id_display,
         "job_ids": ",".join(job_ids) if job_ids else "",
     }
@@ -278,11 +306,17 @@ def _build_template_context(row: dict) -> tuple[dict[str, str], list[str], list[
 
 
 def _job_templates_for_company(company: str) -> list:
-    """Use Palantir-only templates when company matches Palantir (see config.JOB_TEMPLATES_PALANTIR)."""
+    """Use company-specific templates when configured (see config JOB_TEMPLATES_*)."""
     c = (company or "").strip().lower()
     palantir = getattr(config, "JOB_TEMPLATES_PALANTIR", None)
     if palantir and "palantir" in c:
         return palantir
+    airbnb = getattr(config, "JOB_TEMPLATES_AIRBNB", None)
+    if airbnb and "airbnb" in c:
+        return airbnb
+    databricks = getattr(config, "JOB_TEMPLATES_DATABRICKS", None)
+    if databricks and "databricks" in c:
+        return databricks
     return config.JOB_TEMPLATES
 
 
