@@ -1,0 +1,237 @@
+Meghan Allen - Associate Head of Undergraduate Affairs & Associate Professor of Teaching
+meghana@cs.ubc.ca - Computer Science Education
+Kelsey Allen - Assistant Professor
+krallen@cs.ubc.ca - Artificial Intelligence & Machine Learning, Visual Computing, Robotics, Human‐AI Interaction
+Elisa Baniassad - Professor of Teaching
+ebani@cs.ubc.ca - Computer Science Education
+Patrice Belleville - Associate Head of Operations & Associate Professor of Teaching
+patrice@cs.ubc.ca - Computer Science Education
+Ivan Beschastnikh - Associate Professor
+bestchai@cs.ubc.ca - Artificial Intelligence & Machine Learning, Formal Methods, Human-Computer Interaction, Program Analysis & Verification, Security & Privacy, Software Engineering, Systems & Networking, Visualization
+William J. Bowman - Assistant Professor
+wilbowma@cs.ubc.ca - Programming Languages
+Susanne Bradley - Assistant Professor of Teaching
+smbrad@cs.ubc.ca - Computer Science Education, Scientific Computing
+Laura Cang - Assistant Professor of Teaching
+cang@cs.ubc.ca - Computer Science Education, Human-Computer Interaction
+Giuseppe Carenini - Professor & MDS Director
+carenini@cs.ubc.ca - Artificial Intelligence & Machine Learning, Human-Computer Interaction, Human‐AI Interaction, Natural Language Processing, Visualization
+Paul Carter - Professor of Teaching
+pcarter@cs.ubc.ca - Computer Science Education
+Peter Yichen Chen - Assistant Professor
+peter.chen@ubc.ca - Artificial Intelligence & Machine Learning, Robotics, Scientific Computing, Visual Computing
+Jeff Clune - Professor
+jeff.clune@ubc.ca - Artificial Intelligence & Machine Learning
+Cristina Conati - Professor
+conati@cs.ubc.ca - Artificial Intelligence & Machine Learning, Human-Computer Interaction, Human‐AI Interaction
+Anne Condon - Professor
+condon@cs.ubc.ca - Algorithms, Bioinformatics & Computational Biology
+Jiarui Ding - Assistant Professor
+jiarui.ding@ubc.ca - Artificial Intelligence & Machine Learning, Bioinformatics & Computational Biology, Visualization
+Mike Feeley - Associate Professor
+feeley@cs.ubc.ca - Systems & Networking
+Michael Friedlander - Professor
+michael.friedlander@ubc.ca - Algorithms, Artificial Intelligence & Machine Learning, Mathematical Programming, Scientific Computing
+Joel Friedman - Professor
+jf@cs.ubc.ca - Algorithms
+Ronald Garcia - Professor
+rxg@cs.ubc.ca - Programming Languages, Program Analysis & Verification
+Hila Gonen - Assistant Professor
+hgonen@cs.ubc.ca - Artificial Intelligence & Machine Learning, Natural Language Processing
+Mark Greenstreet - Professor
+mrg@cs.ubc.ca - Systems & Networking, Formal Methods, Scientific Computing
+Arpan Gujarati - Assistant Professor
+arpanbg@cs.ubc.ca - Systems & Networking
+Nathan Harms - Assistant Professor
+nharms@cs.ubc.ca - Algorithms
+Nick Harvey - Professor
+nickhar@cs.ubc.ca - Algorithms, Mathematical Programming, Statistical & Theoretical Machine Learning
+Cinda Heeren - Professor of Teaching
+cheeren@cs.ubc.ca - Computer Science Education
+Nguyen Phong Hoang - Assistant Professor
+NPHoang@cs.ubc.ca - Systems & Networking, Security & Privacy
+Reid Holmes - Professor
+rtholmes@cs.ubc.ca - Computer Science Education, Software Engineering, Program Analysis & Verification
+Norm Hutchinson - Associate Professor
+norm@cs.ubc.ca - Systems & Networking
+Elham Khoda - Assistant Professor of Teaching
+ekhoda@cs.ubc.ca - Artificial Intelligence & Machine Learning, Computer Science Education
+Varada Kolhatkar - Associate Professor of Teaching & MDS Stream Director
+kvarada@cs.ubc.ca - Computer Science Education, Natural Language Processing
+Laks V.S. Lakshmanan - Professor
+laks@cs.ubc.ca - Algorithms, Artificial Intelligence & Machine Learning, Data Management & Mining, Natural Language Processing
+Mathias Lécuyer - Assistant Professor
+mathias.lecuyer@ubc.ca - Artificial Intelligence & Machine Learning, Security & Privacy, Statistical & Theoretical Machine Learning, Systems & Networking
+Caroline Lemieux - Assistant Professor
+clemieux@cs.ubc.ca - Security & Privacy, Programming Languages, Software Engineering, Program Analysis & Verification
+Kevin Leyton-Brown - Professor
+kevinlb@cs.ubc.ca - Algorithmic Game Theory, Algorithms, Artificial Intelligence & Machine Learning
+Karon MacLean - Professor
+maclean@cs.ubc.ca - Human-Computer Interaction, Robotics
+Joanna McGrenere - Co-Head, Professor
+joanna@cs.ubc.ca - Human-Computer Interaction, Human‐AI Interaction
+Aastha Mehta - Assistant Professor
+aasthakm@cs.ubc.ca - Systems & Networking, Security & Privacy
+Ian Mitchell - Professor
+mitchell@cs.ubc.ca - Formal Methods, Robotics, Scientific Computing
+Karina Mochetti - mochetti@cs.ubc.ca
+Tamara Munzner - Professor
+tmm@cs.ubc.ca - Human-Computer Interaction, Visualization
+Gail Murphy - Professor and Vice-President Research & Innovation
+murphy@cs.ubc.ca - Software Engineering
+Raymond Ng - Professor
+rng@cs.ubc.ca - Artificial Intelligence & Machine Learning, Bioinformatics & Computational Biology, Data Management & Mining, Natural Language Processing, Security & Privacy
+Oluwakemi Ola - Associate Professor of Teaching
+kemiola@cs.ubc.ca - Computer Science Education, Human-Computer Interaction, Visualization
+Dinesh Pai - Professor
+pai@cs.ubc.ca - Artificial Intelligence & Machine Learning, Scientific Computing, Virtual & Augmented Reality, Visual Computing
+Mi Jung Park - Assistant Professor
+mijungp@cs.ubc.ca - Artificial Intelligence & Machine Learning, Security & Privacy, Statistical & Theoretical Machine Learning
+Thomas Pasquier - Assistant Professor
+tfjmp@cs.ubc.ca - Systems & Networking, Security & Privacy
+Rachel Pottinger - Professor
+rap@cs.ubc.ca - Data Management & Mining
+Akshay Ramachandran - Assistant Professor
+aramach@cs.ubc.ca - Algorithms, Mathematical Programming
+Andrew Roth - Assistant Professor
+aroth@cs.ubc.ca - Artificial Intelligence & Machine Learning, Bioinformatics & Computational Biology
+Mark Schmidt - Professor
+schmidtm@cs.ubc.ca - Artificial Intelligence & Machine Learning, Mathematical Programming, Statistical & Theoretical Machine Learning
+Margo Seltzer - Co-Head, Professor
+mseltzer@cs.ubc.ca - Artificial Intelligence & Machine Learning, Data Management & Mining, Systems & Networking
+Alla Sheffer - Associate Head of Faculty Affairs & Professor
+sheffa@cs.ubc.ca - Virtual & Augmented Reality, Visual Computing
+Evan Shelhamer - Assistant Professor
+evanesce@cs.ubc.ca - Artificial Intelligence & Machine Learning, Visual Computing
+Bruce Shepherd - Professor
+fbrucesh@cs.ubc.ca - Algorithmic Game Theory, Algorithms, Mathematical Programming
+Vered Shwartz - Assistant Professor
+vshwartz@cs.ubc.ca - Artificial Intelligence & Machine Learning, Natural Language Processing
+Leonid Sigal - Professor
+lsigal@cs.ubc.ca - Artificial Intelligence & Machine Learning, Visual Computing
+Alex Summers - Associate Head of Grad Affairs & Professor
+alex.summers@ubc.ca - Programming Languages, Formal Methods, Software Engineering, Program Analysis & Verification
+Danica Sutherland - Assistant Professor
+dsuth@cs.ubc.ca - Artificial Intelligence & Machine Learning, Statistical & Theoretical Machine Learning
+Xin Tang - Assistant Professor
+xtang19@cs.ubc.ca - Artificial Intelligence & Machine Learning, Bioinformatics & Computational Biology
+Giulia Toti - Associate Professor of Teaching
+gtoti@cs.ubc.ca - Artificial Intelligence & Machine Learning, Computer Science Education
+Daochen Wang - Assistant Professor
+wdaochen@cs.ubc.ca - Algorithms
+Serena Wang - Assistant Professor
+serenalw@cs.ubc.ca - Algorithmic Game Theory, Artificial Intelligence & Machine Learning, Statistical & Theoretical Machine Learning
+Yuanhao Wei - Assistant Professor
+yuanhaow@cs.ubc.ca - Algorithms, Systems & Networking, Software Engineering
+Peter West - Assistant Professor
+pwest@cs.ubc.ca - Artificial Intelligence & Machine Learning, Natural Language Processing
+Steve Wolfman - Professor of Teaching
+wolf@cs.ubc.ca - Computer Science Education
+Frank Wood - Professor
+fwood@cs.ubc.ca - Artificial Intelligence & Machine Learning, Programming Languages, Statistical & Theoretical Machine Learning
+Robert Xiao - Associate Professor
+brx@cs.ubc.ca - Human-Computer Interaction, Security & Privacy, Virtual & Augmented Reality
+Kwang Moo Yi - Assistant Professor
+kmyi@cs.ubc.ca - Artificial Intelligence & Machine Learning, Virtual & Augmented Reality, Visual Computing
+Dongwook Yoon - Associate Professor
+yoon@cs.ubc.ca - Human-Computer Interaction, Human‐AI Interaction, Virtual & Augmented Reality
+Donald Acton - Professor Emeritus
+acton@cs.ubc.ca
+Uri Ascher - Professor Emeritus
+ascher@cs.ubc.ca
+Kellogg Booth - Professor Emeritus
+ksbooth@cs.ubc.ca
+Ian Cavers - Associate Professor Emeritus
+cavers@science.ubc.ca
+William Evans - Professor Emeritus
+will@cs.ubc.ca
+Alan Hu - Professor Emeritus
+ajh@cs.ubc.ca
+Gregor Kiczales - Professor Emeritus
+gregor@cs.ubc.ca
+David Kirkpatrick - Professor Emeritus
+kirk@cs.ubc.ca
+Ed Knorr - Associate Professor Emeritus
+knorr@cs.ubc.ca
+Jim Little - Professor Emeritus
+little@cs.ubc.ca
+David Lowe - Professor Emeritus
+lowe@cs.ubc.ca
+Alan Mackworth - Professor Emeritus
+mack@cs.ubc.ca
+David Poole - Professor Emeritus
+poole@cs.ubc.ca
+Ronald Rensink - Associate Professor Emeritus
+rensink@cs.ubc.ca
+George Tsiknis - Professor Emeritus
+tsiknis@cs.ubc.ca
+Michiel van de Panne - Professor Emeritus
+van@cs.ubc.ca
+Jim Varah - Professor Emeritus
+varah@cs.ubc.ca
+Son Vuong - Associate Professor Emeritus
+svuong@cs.ubc.ca
+Alan Wagner - Associate Professor Emeritus
+wagner@cs.ubc.ca
+Bob Woodham - Professor Emeritus
+woodham@cs.ubc.ca
+Nicholas Bradley - Lecturer
+ncbrad@cs.ubc.ca
+Jordon Johnson - Lecturer
+jordon@cs.ubc.ca
+Vsevolod (Seva) Lynov - Lecturer
+v.lynov@ubc.ca
+Firas Moosvi - Lecturer
+firas.moosvi@ubc.ca
+Mehrdad Oveisi - Lecturer
+moveisi@cs.ubc.ca
+Geoffrey Tien - Lecturer
+gctien@cs.ubc.ca
+Jessica Wong - Lecturer
+jhmwong@cs.ubc.ca
+Ibtissem Bouacheria - Sessional Lecturer
+ibouache@cs.ubc.ca
+Paul Bucci - Sessional Lecturer
+paul.bucci@ubc.ca
+Katharine Kerr - Sessional Lecturer
+kekerr@cs.ubc.ca
+Chris Kerslake - Sessional Lecturer
+ckerslak@cs.ubc.ca
+Parsa Rajabi - Sessional Lecturer
+prajabi@cs.ubc.ca
+Reto Achermann - Affiliate Assistant Professor
+achreto@cs.ubc.ca - Systems & Networking, Formal Methods, Program Analysis & Verification
+Rook Bridson - Adjunct Professor
+rbridson@cs.ubc.ca
+Thomas Fritz - Affiliate Associate Professor
+fritz@cs.ubc.ca
+Hu Fu - Affiliate Assistant Professor
+hufu@cs.ubc.ca
+Michael Gelbart - Adjunct Professor
+mgelbart@cs.ubc.ca
+Wolfgang Heidrich - Affiliate Professor & Dolby Research Chair
+heidrich@cs.ubc.ca
+Holger H. Hoos - Affiliate Professor
+hoos@cs.ubc.ca
+Andreas Lehrmann - Adjunct Professor
+lehrmann@cs.ubc.ca
+Gabriel Murray - Adjunct Professor
+gabrielm@cs.ubc.ca
+Helge Rhodin - Affiliate Professor
+rhodin@cs.ubc.ca
+Ben Shneiderman - Adjunct Professor
+bshneide@mail.ubc.ca
+Andrew Warfield - Adjunct Professor
+andy@cs.ubc.ca
+Matthew Brown - Adjunct Professor
+matthew.alun.brown@gmail.com
+Sébastien Fabbro - Adjunct Professor
+sebfabbro@gmail.com
+Issam Hadj Laradji - Adjunct Professor
+issam.laradji@gmail.com
+Kevin Murphy - Adjunct Professor
+kpmurphy@google.com
+Tibor van Rooij - Adjunct Professor
+Tibor.vanRooij@bcchr.ca
+Nicholas Vining - Adjunct Professor
+nvining@mail.ubc.ca

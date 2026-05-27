@@ -241,6 +241,35 @@ def _split_roles(value: str) -> list[str]:
     return [p for p in parts if _normalize_value(p, default="")]
 
 
+# job_id values in jobs.csv -> readable phrase in {f_research_area_line}
+_RESEARCH_AREA_GENERIC = frozenset({
+    "other cs",
+    "computer science",
+    "cs research",
+    "general research",
+})
+_RESEARCH_AREA_PHRASES = {
+    "AI/ML": "AI and machine learning",
+    "DS": "data science",
+}
+
+
+def _research_area_line(research_area: str) -> str:
+    """Build the optional personalization sentence from jobs.csv job_id."""
+    area = (research_area or "").strip()
+    if not area:
+        return ""
+    if area.lower() in _RESEARCH_AREA_GENERIC:
+        return (
+            "I'm particularly interested in contributing to research in your group, "
+            "and I'd love to learn more about the directions your lab is exploring. "
+        )
+    display = _RESEARCH_AREA_PHRASES.get(area, area)
+    return (
+        f"I was especially drawn to your work on {display}, and I'd love to learn more about it. "
+    )
+
+
 def _build_template_context(row: dict) -> tuple[dict[str, str], list[str], list[str]]:
     name = _safe_get(row, "name") or "Candidate"
     company = _safe_get(row, "company") or "your company"
@@ -252,7 +281,7 @@ def _build_template_context(row: dict) -> tuple[dict[str, str], list[str], list[
     job_ids = _split_multi(job_id_str)
 
     if not roles:
-        roles = ["Software Engineering"]
+        roles = ["Research Internship"]
 
     # Job-id mapping rules:
     # - No job_ids: show roles only
@@ -284,22 +313,35 @@ def _build_template_context(row: dict) -> tuple[dict[str, str], list[str], list[
         else roles[0]
     )
 
-    first_name = name.split()[0] if name else "there"
+    name_parts = [p for p in name.split() if p]
+    if name_parts and name_parts[0].lower() in ("professor", "prof.", "dr.", "dr"):
+        name_parts = name_parts[1:]
+    first_name = name_parts[0] if name_parts else "there"
+    last_name = name_parts[-1] if len(name_parts) >= 2 else ""
+    professor_greeting = f"Professor {last_name}" if last_name else "Professor"
     job_id_display = job_ids_for_roles[0] if len(job_ids_for_roles) == 1 else (", ".join(job_ids) if job_ids else "")
+    research_area = job_id_display
 
     resume_link = (p2.RESUME_LINK or "").strip()
     airbnb_resume = getattr(p2, "RESUME_LINK_AIRBNB", "") or ""
     if "airbnb" in (company or "").strip().lower() and airbnb_resume.strip():
         resume_link = airbnb_resume.strip()
 
+    research_area = (research_area or "").strip()
+    research_area_line = _research_area_line(research_area)
+
     context: dict[str, str] = {
         "first_name": first_name,
+        "last_name": last_name,
+        "professor_greeting": professor_greeting,
         "company": company,
         "role_display": role_display,
         "role": role_only,
         "resume_link": resume_link,
         "job_id": job_id_display,
         "job_ids": ",".join(job_ids) if job_ids else "",
+        "research_area": research_area,
+        "f_research_area_line": research_area_line,
     }
 
     return context, roles, job_ids

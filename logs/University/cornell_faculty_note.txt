@@ -1,0 +1,2 @@
+Scraped from https://www.cs.cornell.edu/directory (paginated views-row cards).
+Includes CS faculty, field members, adjuncts, and emeriti with public mailto or normalized [at] addresses.
