@@ -1,169 +1,319 @@
 # Mailer
 
-## TLDR
-A multi-mode automated email script for research internships and job applications with anti-spam features like template rotation and pacing.
+Automated **Gmail** job applications and **LinkedIn** recruiter outreach. Folder and file names describe what they do; logs are split under `logs/email/`, `logs/linkedin/`, and `logs/companies/`.
 
 ---
 
-## Setup Guide 
-
-You only need to touch **two files**:
-- `user/config.py` → change the **email text** and **auto-continue** behavior
-- `data/jobs.csv` → change the **list of people / jobs**
-
-Everything else is code. You don’t need to edit other files.
-
-### 1. Where to run commands
-
-1. Open a terminal.
-2. Go to the `Mailer` folder (the one that contains `send_email.py`):
+## Quick start
 
 ```bash
 cd /path/to/Mailer
-
-# Example on Mac if you unzipped/cloned into Downloads:
-cd ~/Downloads/Mailer
-```
-
-3. Install the Python packages (run this once) from inside the `Mailer` folder:
-
-```bash
-pip install -r requirements.txt
-# or
 pip3 install -r requirements.txt
 ```
 
-All commands below assume you are **inside** the `Mailer` folder.
+| File | What to edit |
+|------|----------------|
+| `variables.env` | Gmail, LinkedIn, resume link, search URL, OpenAI keys |
+| `config/settings.py` | Pacing, defaults, connection-search lists |
+| `data/job_applications.csv` | Who to email (`data/jobs.csv` is a symlink to the same file) |
 
-### 2. Basic configuration (your email + resume link)
-
-Simplest option: use the `variables.env` file in the **Mailer** folder (`Mailer/variables.env`) with this format:
-
-```env
-SENDER_EMAIL=your.email@gmail.com
-PASSWORD_EMAIL=your_gmail_password_for_ui_login
-RESUME_LINK=https://link-to-your-resume.pdf
-```
-
-### 2. Getting your SENDER_EMAIL
-This is your standard Gmail address.
-- Use an established account you normally use.
-- **Note:** Older accounts have a better reputation with spam filters.
-
-### 3. About passwords (UI automation)
-This automation logs in via the Gmail web UI, so it uses your **regular Gmail password** (`PASSWORD_EMAIL`) and may require OTP/verification.
-
-#### ✅ Prerequisites
-*   You must have a Google account.
-*   You may be asked for OTP/verification during login.
-
----
-
-## How to Use
-
-## Browser Setup (for Gmail UI automation)
-If you use the Gmail UI automation script (`send_email.py`), you need a regular web browser installed.
-
-### Recommended browser: Google Chrome
-- **Download**: `https://www.google.com/chrome/`
-- **Install**:
-  - **Mac**: Download → open the `.dmg` → drag **Google Chrome** into **Applications**
-  - **Windows**: Download → run the installer → follow the prompts
-
-### Quick check
-Open **Google Chrome** once after installing (this helps the automation detect it correctly).
-
-### 1. Prepare your Data
-Edit `data/jobs.csv` (Columns: `name,email,company,role,job_id`)
-
-### 2. Edit the email text (`user/config.py`)
-
-- Open `user/config.py` in any text editor.
-- There are **3 templates** under `JOB_TEMPLATES`. You can safely edit the text.
-- You can use these placeholders and they will be filled from `data/jobs.csv`:
-  - `{first_name}` – first name from the `name` column
-  - `{company}` – from the `company` column
-  - `{role_display}` – roles (plus job id(s) if present)
-  - `{resume_link}` – from `variables.env`
-  - `{job_id}` / `{job_ids}` – job ids (can be empty)
-
-You can also change:
-- `AUTOMATIC_CONTINUE` (True/False)
-- `AUTOMATIC_CONTINUE_DELAY_SECONDS` (how long to wait before auto-continue)
-- `REPEAT_ALLOWED`:
-  - `True` = send every row in `data/jobs.csv`
-  - `False` = clean `data/jobs.csv` before send by removing people already contacted (company-scoped, based on `logs/sent.log`, only when `logs/<company>/` exists)
-
-### 3. Preview your emails (recommended)
-
-To **see exactly what will be sent**, without sending anything:
+Preview (no browser):
 
 ```bash
 python3 send_email.py --preview --rows 3
 ```
 
-- This prints how each template looks for the first 3 rows in `data/jobs.csv`.
-- If there is a problem with commas or job ids, it will tell you what to fix.
-
-### 4. Send the emails
-
-When you’re happy with the preview, run:
-
-```bash
-python3 send_email.py
-```
-
-The script will:
-- open Gmail in a browser
-- log you in
-- send emails one by one with pauses in between
+LinkedIn needs **Python 3.11+** and Playwright (`pip3 install playwright && playwright install chromium`).
 
 ---
 
-## `data/jobs.csv` examples (what is allowed)
+## Commands
 
-The header row must be:
+### Gmail
+
+| Goal | Command |
+|------|---------|
+| Preview templates | `python3 send_email.py --preview --rows 3` |
+| Send emails | `python3 send_email.py` |
+
+### LinkedIn (recommended)
+
+| Goal | Command |
+|------|---------|
+| Screenshot search → copy-paste messages | `python3.11 linkedin_screenshot_outreach.py --company Microsoft --pages 3` |
+| Same + send in browser | `python3.11 linkedin_screenshot_outreach.py --company Microsoft --pages 3 --send --max-sends 10` |
+| Send without 7-day thread check | add `--force-send` to the send command above |
+| DOM outreach (no screenshots) | `python3.11 linkedin_dom_outreach.py --company Microsoft --pages 3` |
+| Follow-ups only | `python3.11 linkedin_dom_outreach.py --follow-up-only` |
+
+**Legacy wrappers** (same behavior): `linkedin_screenshot_msgs.py`, `linkedin_outreach.py`.
+
+### LinkedIn via `send_email.py`
+
+Configure `LINKEDIN_POSITION`, `LINKEDIN_COMPANY`, `LINKEDIN_PAGES` in `config/settings.py`.
+
+| Goal | Command |
+|------|---------|
+| Extract names only | `python3 send_email.py --extract-names` |
+| Connection requests | `python3 send_email.py --linkedin-connections` |
+| Extract + connect | `python3 send_email.py --linkedin-connections --extract-names` |
+| Message 1st-degree | `python3 send_email.py --linkedin-messages` |
+
+### Tools & diagnostics
+
+| Goal | Command |
+|------|---------|
+| Merge `position_*.csv` → company CSV | `python3 tools/merge_linkedin_names_to_jobs.py Mistral_AI logs/companies/Mistral_AI` |
+| Debug LinkedIn login | `python3.11 scripts/linkedin/debug_linkedin_login.py` |
+| Test search + first batch | `python3.11 scripts/linkedin/test_linkedin_search_flow.py --company Microsoft` |
+
+Do **not** use `scripts/archive/obsolete_msft_test_flow.py` (archived).
+
+---
+
+## Project layout
+
+```
+Mailer/
+├── send_email.py
+├── linkedin_screenshot_outreach.py
+├── linkedin_dom_outreach.py
+├── linkedin_screenshot_msgs.py          # wrapper → screenshot_outreach
+├── linkedin_outreach.py                 # wrapper → dom_outreach
+├── variables.env
+├── requirements.txt
+│
+├── config/
+│   ├── settings.py                      # Behavior & template imports
+│   ├── environment.py                   # Paths, env vars, delays
+│   └── templates/
+│       ├── default/, google/, stripe/, databricks/, adobe/
+│       ├── linkedin.py                  # LinkedIn DM templates
+│       └── signature.py
+│
+├── data/
+│   ├── job_applications.csv
+│   └── jobs.csv → job_applications.csv
+│
+├── linkedin/
+│   ├── screenshot_outreach.py           # Screenshot pipeline + optional send
+│   ├── dom_outreach.py                  # DOM card-by-card outreach
+│   ├── send_message.py
+│   ├── message_composer.py
+│   ├── thread_history_check.py          # Scroll thread + vision skip
+│   ├── browser_session.py
+│   ├── openai_vision.py
+│   ├── openai_helpers.py
+│   ├── context.py
+│   └── filters.py
+│
+├── tools/
+│   └── merge_linkedin_names_to_jobs.py
+│
+├── scripts/
+│   ├── linkedin/
+│   │   ├── debug_linkedin_login.py
+│   │   └── test_linkedin_search_flow.py
+│   └── archive/
+│       └── obsolete_msft_test_flow.py
+│
+├── archive/
+│   ├── config_backups/
+│   └── legacy/
+│
+└── logs/
+    ├── email/                           # pending.log, sent.log, summary.log
+    ├── linkedin/browser/                # Shared Playwright profile
+    └── companies/<Company>/
+        ├── people.csv
+        ├── job_applications.csv         # from merge tool (optional)
+        ├── position_*.csv               # from --extract-names
+        ├── screenshot_msgs/
+        ├── recruiter_outreach.csv       # dom_outreach log
+        ├── linkedin_outreach_log.csv    # screenshot --send log (all attempts)
+        └── browser/                     # per-company profile (if used)
+```
+
+---
+
+## Configuration
+
+### `variables.env`
+
+| Variable | Purpose |
+|----------|---------|
+| `SENDER_EMAIL`, `PASSWORD_EMAIL` | Gmail UI login |
+| `RESUME_LINK` | Email & LinkedIn templates |
+| `LINKEDIN_EMAIL`, `LINKEDIN_PASSWORD` | LinkedIn login |
+| `LINKEDIN_OUTREACH_SEARCH_URL` | People search URL (paste from browser) |
+| `OPENAI_API_KEY`, `OPENAI_API_KEY_2`, … | Vision / thread checks |
+
+Do not commit real secrets.
+
+### `config/settings.py`
+
+| Setting | Purpose |
+|---------|---------|
+| `SLOW_FACTOR` | Scales all waits (1 = normal) |
+| `REPEAT_ALLOWED` | Skip prior sends via `logs/email/sent.log` when `logs/companies/<company>/` exists |
+| `OUTREACH_FOLLOWUP_DAYS` | Skip LinkedIn send if you messaged within N days (default 7) |
+| `OUTREACH_LOG_RECONTACT_DAYS` | Skip if `linkedin_outreach_log.csv` shows sent/skipped_recent within N days (default 7) |
+| `OUTREACH_USE_PROFILE_VISION` | Screenshot profile + ChatGPT before send (default True) |
+| `OUTREACH_CANDIDATE_BRIEF` | Facts ChatGPT uses when drafting messages |
+| `linkedin/prompt_style.py` | Humanizer-style DM rules injected into ChatGPT message prompts |
+| `LINKEDIN_OUTREACH_COMPANY`, `LINKEDIN_OUTREACH_ROLE` | Defaults for outreach CLIs |
+| `LINKEDIN_OUTREACH_PAGES`, `LINKEDIN_OUTREACH_MAX_PER_SESSION` | Page count & send cap |
+| `LINKEDIN_OUTREACH_START_PAGE` | First results page when resuming (e.g. `2` after page 1 is done) |
+
+Search URL order: **`variables.env`** → fallback in `settings.py`.
+
+### Template placeholders
+
+**Email:** `{first_name}`, `{company}`, `{role}`, `{role_display}`, `{resume_link}`, `{job_id}`, `{job_ids}`
+
+**LinkedIn:** `{first_name}`, `{company}`, `{role}`, `{resume_link}`
+
+---
+
+## Gmail
+
+### `data/job_applications.csv`
+
+Header:
 
 ```csv
 name,email,company,role,job_id
 ```
 
-### 1. Single role, single job id
+Examples:
 
 ```csv
 Erika Williams,erika@company.com,OpenAI,Product Manager,1234
+Sara Kim,sara@company.com,Meta,"Product Manager, Customer Success",5678
+Noah Patel,noah@company.com,Uber,"PM, Data Scientist","1111, 2222"
 ```
 
-### 2. Single role, no job id
+- Multiple roles: one `job_id`, empty, or one id per role (comma/semicolon separated).
+- Quote fields that contain commas.
 
-```csv
-Carlos Johnson,carlos@company.com,Airbnb,Product Manager,
+### Logs
+
+| Path | Content |
+|------|---------|
+| `logs/email/sent.log` | Successful sends |
+| `logs/email/pending.log` | Failures |
+| `logs/email/summary.log` | Run summary |
+| `logs/companies/<Company>/people.csv` | Per-company contact lists |
+
+### Browser
+
+Install **Google Chrome** and open it once before the first Gmail run.
+
+---
+
+## LinkedIn screenshot outreach
+
+1. Run your **People** search on LinkedIn (company, geo, keywords).
+2. Copy the URL into `variables.env` as `LINKEDIN_OUTREACH_SEARCH_URL`.
+3. Run:
+
+```bash
+python3.11 linkedin_screenshot_outreach.py --company Microsoft --pages 3
+python3.11 linkedin_screenshot_outreach.py --company Microsoft --pages 3 --send --max-sends 10
+# Resume at page 2: set LINKEDIN_OUTREACH_START_PAGE=2 in variables.env (and page=2 in search URL), or:
+python3.11 linkedin_screenshot_outreach.py --company Microsoft --pages 3 --start-page 2 --send
 ```
 
-### 3. Multiple roles, one shared job id
+**Outputs**
 
-```csv
-Sara Kim,sara@company.com,Meta,"Product Manager, Customer Success Manager",5678
+| Path | Content |
+|------|---------|
+| `logs/companies/<Company>/screenshot_msgs/messages_to_copy.md` | Generated messages |
+| `logs/companies/<Company>/screenshot_msgs/send_summary.md` | Sent / skipped / failed (with `--send`) |
+| `logs/companies/<Company>/screenshot_msgs/profile_checks/` | Profile screenshots for ChatGPT skip/personalize |
+| `logs/companies/<Company>/screenshot_msgs/thread_checks/` | Thread screenshots for vision |
+| `logs/companies/<Company>/linkedin_outreach_log.csv` | Per-person send/skip/fail history (checked before each `--send`) |
+
+**Useful flags**
+
+```bash
+--company Google --role "Software Engineering"
+--url "https://www.linkedin.com/search/results/people/?..."
+--use-vision              # ChatGPT per screenshot (default: DOM + templates)
+--screenshots-only
+--debug-login
+--otp 123456
 ```
 
-### 4. Multiple roles, matching multiple job ids
+With `--send`: checks `linkedin_outreach_log.csv` first (skip if already sent within `OUTREACH_LOG_RECONTACT_DAYS`), then opens each **profile URL** → profile **ChatGPT** → thread check → send. Every attempt is appended to the log (`sent`, `failed`, `skipped_*`). Use `--no-profile-vision` for template-only. `--force-send` bypasses the thread vision check; `--force-resend` bypasses the outreach log check.
 
-```csv
-Noah Patel,noah@company.com,Uber,"Product Manager, Data Scientist","1111, 2222"
+---
+
+## LinkedIn DOM outreach
+
+```bash
+python3.11 linkedin_dom_outreach.py --company Microsoft --pages 3
+python3.11 linkedin_dom_outreach.py --dry-run
+python3.11 linkedin_dom_outreach.py --force
+python3.11 linkedin_dom_outreach.py --follow-up-only
 ```
 
-Rules:
-- If there are **multiple roles**:
-  - `job_id` may be **empty**
-  - **one** job id is ok (it will be reused for all roles)
-  - or you can provide the **same number of job ids** as roles
-- Job ids can be separated by **comma** or **semicolon**:
-  - `"1111, 2222"` or `"1111;2222"`
-- If a field contains commas, always wrap it in **double quotes**, like:
-  - `"Product Manager, Customer Success Manager"`
+Log: `logs/companies/<Company>/recruiter_outreach.csv`
 
-### ⚙️ Anti-Spam Features
-- **Pacing:** Controlled delay between emails (configured in `user/config.py`).
-- **Rotation:** Automatically cycles through 3 different email templates to avoid signature detection.
-- **Logging:** All sent emails are logged in `sent.log`, and failures are recorded in `pending.log`.
-# Mailer
+---
+
+## Merge tool
+
+After `send_email.py --extract-names`, merge name files into a Gmail-ready CSV:
+
+```bash
+python3 tools/merge_linkedin_names_to_jobs.py Microsoft logs/companies/Microsoft
+python3 tools/merge_linkedin_names_to_jobs.py Microsoft logs/companies/Microsoft --multi-email
+python3 tools/merge_linkedin_names_to_jobs.py Microsoft logs/companies/Microsoft --clean
+```
+
+Writes `logs/companies/<Company>/job_applications.csv` and deletes merged `position_*.csv` files.
+
+Copy rows into `data/job_applications.csv` when ready to email.
+
+---
+
+## Anti-spam
+
+| Area | Behavior |
+|------|----------|
+| Gmail | Random delays, template rotation, optional breaks |
+| Gmail | `REPEAT_ALLOWED=False` filters using `logs/email/sent.log` |
+| LinkedIn | Per-page caps, delays between actions |
+| LinkedIn send | Steady keyboard typing; thread vision skip within N days |
+
+---
+
+## Switching companies
+
+1. Update `LINKEDIN_OUTREACH_SEARCH_URL` in `variables.env`.
+2. Pass `--company Stripe` (logs → `logs/companies/Stripe/`).
+3. Optional default: `LINKEDIN_OUTREACH_COMPANY` in `config/settings.py`.
+
+Company-specific **email** bodies: `config/templates/<company>/` (wired for Google, Stripe, Databricks, Adobe).
+
+---
+
+## Troubleshooting
+
+| Issue | Fix |
+|-------|-----|
+| `ModuleNotFoundError: playwright` | `pip3 install -r requirements.txt && playwright install chromium`, or use `python3.11` (Homebrew `python3` may be 3.14 without deps). Entry scripts auto-switch to `python3.11` when installed. |
+| LinkedIn script fails to import | Run from repo root (`Mailer/` folder) |
+| Sends to people you already messaged | Use `--send` (thread check); lower risk with `OUTREACH_FOLLOWUP_DAYS` |
+| `Message button not found` | LinkedIn UI changed or profile not messageable; try `--pages 1 --max-sends 1` |
+| Empty preview | Check `data/job_applications.csv` exists and has data rows |
+
+**Verify setup (no browser):**
+
+```bash
+python3 send_email.py --preview --rows 1
+python3.11 linkedin_screenshot_outreach.py --help
+python3.11 linkedin_dom_outreach.py --help
+python3 tools/merge_linkedin_names_to_jobs.py
+```

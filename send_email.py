@@ -1,11 +1,14 @@
 """
 Gmail UI automation email sender (jobs-only).
-LinkedIn: send connection requests by position + company for N pages.
+LinkedIn: connection requests / extract names / 1st-degree messages.
 
 Run (from the `Mailer/` directory):
-  python3 send_email.py                    # send emails from jobs.csv
-  python3 send_email.py --linkedin-connections   # position, company, pages from user/config.py
-  python3 send_email.py --linkedin-messages       # messages to 1st degree connections
+  python3 send_email.py
+  python3 send_email.py --preview --rows 3
+  python3 send_email.py --linkedin-connections
+  python3 send_email.py --linkedin-messages
+
+Data: data/job_applications.csv  |  Settings: config/settings.py
 """
 
 from __future__ import annotations
@@ -16,19 +19,9 @@ from pathlib import Path
 
 
 def _reexec_with_project_venv_if_needed() -> None:
-    """Use repo .venv when system python3 lacks dependencies (e.g. python-dotenv)."""
-    try:
-        import dotenv  # noqa: F401
-        return
-    except ModuleNotFoundError:
-        pass
-    repo_root = Path(__file__).resolve().parent.parent
-    venv_py = repo_root / ".venv" / "bin" / "python"
-    if not venv_py.is_file():
-        return
-    if Path(sys.executable).resolve() == venv_py.resolve():
-        return
-    os.execv(venv_py, [str(venv_py), *sys.argv])
+    from bootstrap_runtime import ensure_runtime_deps
+
+    ensure_runtime_deps()
 
 
 _reexec_with_project_venv_if_needed()
@@ -41,8 +34,8 @@ import time
 from datetime import datetime
 from urllib.parse import quote_plus
 
-from user import config
-from user import constant_p2 as p2
+from config import settings as config
+from config import environment as p2
 
 def _sf(x: float) -> float:
     """Scale delay by SLOW_FACTOR (1=normal, 0.2=5x faster, 10=10x slower)."""
@@ -306,7 +299,7 @@ def _build_template_context(row: dict) -> tuple[dict[str, str], list[str], list[
 
 
 def _job_templates_for_company(company: str) -> list:
-    """Use company-specific templates when configured (see config JOB_TEMPLATES_*)."""
+    """Use company-specific templates from config/templates/ when configured."""
     c = (company or "").strip().lower()
     palantir = getattr(config, "JOB_TEMPLATES_PALANTIR", None)
     if palantir and "palantir" in c:
@@ -317,6 +310,15 @@ def _job_templates_for_company(company: str) -> list:
     databricks = getattr(config, "JOB_TEMPLATES_DATABRICKS", None)
     if databricks and "databricks" in c:
         return databricks
+    stripe = getattr(config, "JOB_TEMPLATES_STRIPE", None)
+    if stripe and "stripe" in c:
+        return stripe
+    adobe = getattr(config, "JOB_TEMPLATES_ADOBE", None)
+    if adobe and "adobe" in c:
+        return adobe
+    google = getattr(config, "JOB_TEMPLATES_GOOGLE", None)
+    if google and "google" in c:
+        return google
     return config.JOB_TEMPLATES
 
 
@@ -338,7 +340,7 @@ def preview_templates(rows: int = 1) -> None:
     rows = max(1, int(rows))
 
     if not p2.JOBS_CSV.exists():
-        print(f"jobs.csv not found at: {p2.JOBS_CSV}")
+        print(f"job_applications.csv not found at: {p2.JOBS_CSV}")
         return
 
     with open(p2.JOBS_CSV, newline="", encoding="utf-8") as file:
@@ -399,7 +401,7 @@ def preview_templates(rows: int = 1) -> None:
 
 def _write_company_contact_lists(rows: list[dict]) -> None:
     """
-    Create logs/<company>/people.csv with Name + Email for each company in jobs.csv.
+    Create logs/companies/<company>/people.csv from job_applications.csv.
     If the file exists, append new entries.
     """
     import re
@@ -417,7 +419,7 @@ def _write_company_contact_lists(rows: list[dict]) -> None:
 
     for company, entries in company_map.items():
         safe_company = re.sub(r"[^\w\-]+", "_", company.strip()) or "unknown_company"
-        dir_path = p2.LOGS_DIR / safe_company
+        dir_path = p2.company_log_dir(safe_company)
         dir_path.mkdir(parents=True, exist_ok=True)
 
         file_path = dir_path / "people.csv"
@@ -521,7 +523,7 @@ def _clean_jobs_csv_for_repeat_policy(
     """
     When repeat sending is disabled:
     - drop malformed rows (extra columns from bad CSV quoting)
-    - if logs/<company>/ exists, skip rows already present in sent.log for that company
+    - if logs/companies/<company>/ exists, skip rows already in logs/email/sent.log
     """
     contacted_index = _load_contacted_index_from_sent_log()
     cleaned_rows: list[dict] = []
@@ -540,7 +542,7 @@ def _clean_jobs_csv_for_repeat_policy(
         company = cleaned_row.get("company", "").strip() or "unknown_company"
         company_slug = _company_slug(company)
 
-        if (p2.LOGS_DIR / company_slug).is_dir():
+        if p2.company_log_dir(company_slug).is_dir():
             bucket = contacted_index.get(company_slug)
             if bucket:
                 name_key = cleaned_row.get("name", "").strip().lower()
@@ -1894,7 +1896,7 @@ def send_email_via_gmail_ui(
             wait_time = _sf(random.uniform(1, 2))
             print(f"   Waiting {wait_time:.1f}s for Gmail action to complete...")
             time.sleep(wait_time)
-            print(f"   Email composition completed successfully for: {to_email}\n")
+            print(f"   Sent to {to_email}\n")
             return True
         else:
             print(f"   Email composition failed - Send button not clicked for: {to_email}\n")
@@ -1920,24 +1922,24 @@ def main() -> None:
 
     repeat_allowed = _as_bool(getattr(config, "REPEAT_ALLOWED", True), default=True)
     if repeat_allowed:
-        print("REPEAT_ALLOWED=True - sending all rows from jobs.csv.")
+        print("REPEAT_ALLOWED=True - sending all rows from job_applications.csv.")
     else:
         all_rows, removed_repeat, removed_malformed = _clean_jobs_csv_for_repeat_policy(
             all_rows, jobs_fieldnames
         )
         _write_jobs_csv(all_rows, jobs_fieldnames)
         print(
-            "REPEAT_ALLOWED=False - cleaned jobs.csv before send: "
+            "REPEAT_ALLOWED=False - cleaned job_applications.csv before send: "
             f"removed {removed_repeat} previously-contacted rows and "
             f"{removed_malformed} malformed rows."
         )
 
     total_rows = len(all_rows)
     if total_rows == 0:
-        print("No eligible rows left in jobs.csv after cleanup. Nothing to send.")
+        print("No eligible rows left in job_applications.csv after cleanup. Nothing to send.")
         return
 
-    # Pre-run: create per-company contact lists under logs/<company>/people.csv
+    # Pre-run: create per-company contact lists under logs/companies/<company>/people.csv
     _write_company_contact_lists(all_rows)
 
     from seleniumbase import SB
@@ -2669,7 +2671,7 @@ def _run_linkedin_connections_with_session(
         total_sent += stats["sent_count"]
         total_failed += stats["failed_count"]
 
-        # If requested, persist extracted names for this entry under logs/<company>/position_{idx}.csv
+        # Persist extracted names under logs/companies/<company>/position_{idx}.csv
         if extract_names:
             if name_rows:
                 import csv
@@ -2678,7 +2680,7 @@ def _run_linkedin_connections_with_session(
                 safe_company = re.sub(
                     r"[^\w\-]+", "_", (company or "unknown_company").strip()
                 ) or "unknown_company"
-                dir_path = p2.LOGS_DIR / safe_company
+                dir_path = p2.company_log_dir(safe_company)
                 dir_path.mkdir(parents=True, exist_ok=True)
 
                 file_path = dir_path / f"position_{idx}.csv"
@@ -2780,12 +2782,12 @@ if __name__ == "__main__":
         "--rows",
         type=int,
         default=1,
-        help="How many rows from jobs.csv to preview (default: 1).",
+        help="How many rows from job_applications.csv to preview (default: 1).",
     )
     parser.add_argument(
         "--linkedin-connections",
         action="store_true",
-        help="Send LinkedIn connection requests: position, company, and pages from user/config.py.",
+        help="Connection requests: LINKEDIN_POSITION/COMPANY/PAGES in config/settings.py.",
     )
     parser.add_argument(
         "--extract-names",
@@ -2795,7 +2797,7 @@ if __name__ == "__main__":
     parser.add_argument(
         "--linkedin-messages",
         action="store_true",
-        help="Send LinkedIn messages to 1st degree connections: position, company, and pages from user/config.py.",
+        help="Message 1st-degree connections: lists in config/settings.py.",
     )
 
     args = parser.parse_args()

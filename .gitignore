@@ -1,18 +1,30 @@
-# Environment variables
+# Secrets
 variables.env
 
-# Python logs and cache
+# Python
 __pycache__/
 *.pyc
-sent.log
-pending.log
 
-# User data
-professors.csv
-jobs.csv
+# Email send logs
+logs/email/
 
-# IDE settings
+# LinkedIn runtime (browser cache, screenshots, run artifacts)
+logs/linkedin/browser/
+logs/companies/
+logs/**/screenshot_msgs/
+logs/**/runs/
+logs/**/thread_checks/
+logs/**/profile_checks/
+logs/**/send_failures/
+logs/**/linkedin_outreach_log.csv
+
+# Local recipient data (optional — remove line if you want to commit CSVs)
+data/job_applications.csv
+data/jobs.csv
+
+# IDE / local agent
 .vscode/
 .cursor/
+.claude/
 .idea/
 .DS_Store
