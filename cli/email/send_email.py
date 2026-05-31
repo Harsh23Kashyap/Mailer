@@ -3,10 +3,10 @@ Gmail UI automation email sender (jobs-only).
 LinkedIn: connection requests / extract names / 1st-degree messages.
 
 Run (from the `Mailer/` directory):
-  python3 send_email.py
-  python3 send_email.py --preview --rows 3
-  python3 send_email.py --linkedin-connections
-  python3 send_email.py --linkedin-messages
+  python3 main.py email
+  python3 main.py email --preview --rows 3
+  python3 main.py email --linkedin-connections
+  python3 main.py email --linkedin-messages
 
 Data: data/job_applications.csv  |  Settings: config/settings.py
 """

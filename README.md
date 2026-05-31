@@ -20,7 +20,7 @@ pip3 install -r requirements.txt
 Preview (no browser):
 
 ```bash
-python3 send_email.py --preview --rows 3
+python3 main.py email --preview --rows 3
 ```
 
 LinkedIn needs **Python 3.11+** and Playwright (`pip3 install playwright && playwright install chromium`).
@@ -33,36 +33,34 @@ LinkedIn needs **Python 3.11+** and Playwright (`pip3 install playwright && play
 
 | Goal | Command |
 |------|---------|
-| Preview templates | `python3 send_email.py --preview --rows 3` |
-| Send emails | `python3 send_email.py` |
+| Preview templates | `python3 main.py email --preview --rows 3` |
+| Send emails | `python3 main.py email` |
 
 ### LinkedIn (recommended)
 
 | Goal | Command |
 |------|---------|
-| Screenshot search → copy-paste messages | `python3.11 linkedin_screenshot_outreach.py --company Microsoft --pages 3` |
-| Same + send in browser | `python3.11 linkedin_screenshot_outreach.py --company Microsoft --pages 3 --send --max-sends 10` |
+| Screenshot search → copy-paste messages | `python3.11 main.py linkedin screenshot --company Microsoft --pages 3` |
+| Same + send in browser | `python3.11 main.py linkedin screenshot --company Microsoft --pages 3 --send --max-sends 10` |
 | Send without 7-day thread check | add `--force-send` to the send command above |
-| DOM outreach (no screenshots) | `python3.11 linkedin_dom_outreach.py --company Microsoft --pages 3` |
-| Follow-ups only | `python3.11 linkedin_dom_outreach.py --follow-up-only` |
-| **Connect + ChatGPT note** (screenshot, ≤250 chars) | `python3.11 linkedin_connect_outreach.py --company Microsoft --position "Talent Recruiter" --pages 2 --use-vision --send` |
-| Connect notes only (no send) | `python3.11 linkedin_connect_outreach.py --company Microsoft --position "Technical Recruiter" --use-vision` |
-| **Ghosted inbox re-engage** (curious questions, no job tone) | `python3.11 linkedin_reengage.py --dry-run --max-sends 100` then `python3.11 linkedin_reengage.py --send --max-sends 100` |
+| DOM outreach (no screenshots) | `python3.11 main.py linkedin dom --company Microsoft --pages 3` |
+| Follow-ups only | `python3.11 main.py linkedin dom --follow-up-only` |
+| **Connect + ChatGPT note** (screenshot, ≤250 chars) | `python3.11 main.py linkedin connect --company Microsoft --position "Talent Recruiter" --pages 2 --use-vision --send` |
+| Connect notes only (no send) | `python3.11 main.py linkedin connect --company Microsoft --position "Technical Recruiter" --use-vision` |
+| **Ghosted inbox re-engage** (curious questions, no job tone) | `python3.11 main.py linkedin reengage --dry-run` then `python3.11 main.py linkedin reengage --send --max-sends 100` |
 
-**Legacy wrappers** (same behavior): `linkedin_screenshot_msgs.py`, `linkedin_outreach.py`.
+**Not the same as** `--follow-up-only` on `main.py linkedin dom` (recruiter job-seeking follow-up from `recruiter_outreach.csv`, not the messaging inbox).
 
-**Not the same as** `--follow-up-only` on `linkedin_dom_outreach.py` (that uses recruiter job-seeking follow-up copy from `recruiter_outreach.csv`, not the messaging inbox).
-
-### LinkedIn via `send_email.py`
+### LinkedIn via email CLI (Selenium legacy)
 
 Configure `LINKEDIN_POSITION`, `LINKEDIN_COMPANY`, `LINKEDIN_PAGES` in `config/settings.py`.
 
 | Goal | Command |
 |------|---------|
-| Extract names only | `python3 send_email.py --extract-names` |
-| Connection requests | `python3 send_email.py --linkedin-connections` |
-| Extract + connect | `python3 send_email.py --linkedin-connections --extract-names` |
-| Message 1st-degree | `python3 send_email.py --linkedin-messages` |
+| Extract names only | `python3 main.py email --extract-names` |
+| Connection requests | `python3 main.py email --linkedin-connections` |
+| Extract + connect | `python3 main.py email --linkedin-connections --extract-names` |
+| Message 1st-degree | `python3 main.py email --linkedin-messages` |
 
 ### Tools & diagnostics
 
@@ -80,15 +78,20 @@ Do **not** use `archive/scripts/obsolete_msft_test_flow.py` (archived).
 
 ```
 Mailer/
-├── send_email.py
-├── linkedin_screenshot_outreach.py
-├── linkedin_dom_outreach.py
-├── linkedin_screenshot_msgs.py          # wrapper → screenshot_outreach
-├── linkedin_connect_outreach.py         # wrapper → connect_outreach
-├── linkedin_reengage.py                 # wrapper → reengage_outreach (inbox ghosted threads)
-├── linkedin_outreach.py                 # wrapper → dom_outreach
+├── main.py                              # single entry: email | linkedin <command>
+├── bootstrap_runtime.py
 ├── variables.env
 ├── requirements.txt
+│
+├── cli/
+│   ├── email/
+│   │   └── send_email.py                # Gmail + legacy Selenium LinkedIn flags
+│   └── linkedin/
+│       ├── reengage.py
+│       ├── screenshot.py
+│       ├── connect.py
+│       ├── dom.py
+│       └── msgs.py                      # legacy alias → screenshot
 │
 ├── config/
 │   ├── settings.py                      # Behavior & template imports
@@ -234,10 +237,10 @@ Install **Google Chrome** and open it once before the first Gmail run.
 3. Run:
 
 ```bash
-python3.11 linkedin_screenshot_outreach.py --company Microsoft --pages 3
-python3.11 linkedin_screenshot_outreach.py --company Microsoft --pages 3 --send --max-sends 10
+python3.11 main.py linkedin screenshot --company Microsoft --pages 3
+python3.11 main.py linkedin screenshot --company Microsoft --pages 3 --send --max-sends 10
 # Resume at page 2: set LINKEDIN_OUTREACH_START_PAGE=2 in variables.env (and page=2 in search URL), or:
-python3.11 linkedin_screenshot_outreach.py --company Microsoft --pages 3 --start-page 2 --send
+python3.11 main.py linkedin screenshot --company Microsoft --pages 3 --start-page 2 --send
 ```
 
 **Outputs**
@@ -268,10 +271,10 @@ With `--send`: checks `linkedin_outreach_log.csv` first (skip if already sent wi
 ## LinkedIn DOM outreach
 
 ```bash
-python3.11 linkedin_dom_outreach.py --company Microsoft --pages 3
-python3.11 linkedin_dom_outreach.py --dry-run
-python3.11 linkedin_dom_outreach.py --force
-python3.11 linkedin_dom_outreach.py --follow-up-only
+python3.11 main.py linkedin dom --company Microsoft --pages 3
+python3.11 main.py linkedin dom --dry-run
+python3.11 main.py linkedin dom --force
+python3.11 main.py linkedin dom --follow-up-only
 ```
 
 Log: `logs/companies/<Company>/recruiter_outreach.csv`
@@ -293,14 +296,14 @@ Re-opens **messaging inbox** threads where you sent the last message, the recipi
 
 ```bash
 # Preview eligible threads + message drafts (no send)
-python3.11 linkedin_reengage.py --dry-run --max-sends 100
+python3.11 main.py linkedin reengage --dry-run --max-sends 100
 
 # Send up to 100 per session, 20–60s between sends
-python3.11 linkedin_reengage.py --send --max-sends 100
+python3.11 main.py linkedin reengage --send --max-sends 100
 
 # Overrides
-python3.11 linkedin_reengage.py --send --min-days 10 --cooldown-days 30 --inbox-limit 500
-python3.11 linkedin_reengage.py --send --force-resend   # bypass 30-day log cooldown (testing)
+python3.11 main.py linkedin reengage --send --min-days 10 --cooldown-days 30 --inbox-limit 500
+python3.11 main.py linkedin reengage --send --force-resend   # bypass 30-day log cooldown (testing)
 ```
 
 **Outputs**
@@ -367,8 +370,8 @@ Company-specific **email** bodies: `config/templates/<company>/` (wired for Goog
 **Verify setup (no browser):**
 
 ```bash
-python3 send_email.py --preview --rows 1
-python3.11 linkedin_screenshot_outreach.py --help
+python3 main.py email --preview --rows 1
+python3.11 main.py linkedin screenshot --help
 python3.11 linkedin_dom_outreach.py --help
 python3 tools/merge_linkedin_names_to_jobs.py
 ```

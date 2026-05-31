@@ -41,7 +41,7 @@ def ensure_runtime_deps() -> None:
         "    pip3 install -r requirements.txt\n"
         "    playwright install chromium\n"
         "  Or run with:\n"
-        "    python3.11 linkedin_screenshot_outreach.py ...",
+        "    python3.11 main.py linkedin screenshot ...",
         file=sys.stderr,
     )
     sys.exit(1)

@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Deprecated: use linkedin_dom_outreach.py (same behavior)."""
+"""Connect + note outreach. Prefer: python3 main.py linkedin connect ..."""
 
 from bootstrap_runtime import ensure_runtime_deps
 
 ensure_runtime_deps()
 
-from linkedin.dom_outreach import main
+from linkedin.connect_outreach import main
 
 if __name__ == "__main__":
     main()
