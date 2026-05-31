@@ -45,8 +45,13 @@ LinkedIn needs **Python 3.11+** and Playwright (`pip3 install playwright && play
 | Send without 7-day thread check | add `--force-send` to the send command above |
 | DOM outreach (no screenshots) | `python3.11 linkedin_dom_outreach.py --company Microsoft --pages 3` |
 | Follow-ups only | `python3.11 linkedin_dom_outreach.py --follow-up-only` |
+| **Connect + ChatGPT note** (screenshot, ≤250 chars) | `python3.11 linkedin_connect_outreach.py --company Microsoft --position "Talent Recruiter" --pages 2 --use-vision --send` |
+| Connect notes only (no send) | `python3.11 linkedin_connect_outreach.py --company Microsoft --position "Technical Recruiter" --use-vision` |
+| **Ghosted inbox re-engage** (curious questions, no job tone) | `python3.11 linkedin_reengage.py --dry-run --max-sends 100` then `python3.11 linkedin_reengage.py --send --max-sends 100` |
 
 **Legacy wrappers** (same behavior): `linkedin_screenshot_msgs.py`, `linkedin_outreach.py`.
+
+**Not the same as** `--follow-up-only` on `linkedin_dom_outreach.py` (that uses recruiter job-seeking follow-up copy from `recruiter_outreach.csv`, not the messaging inbox).
 
 ### LinkedIn via `send_email.py`
 
@@ -67,7 +72,7 @@ Configure `LINKEDIN_POSITION`, `LINKEDIN_COMPANY`, `LINKEDIN_PAGES` in `config/s
 | Debug LinkedIn login | `python3.11 scripts/linkedin/debug_linkedin_login.py` |
 | Test search + first batch | `python3.11 scripts/linkedin/test_linkedin_search_flow.py --company Microsoft` |
 
-Do **not** use `scripts/archive/obsolete_msft_test_flow.py` (archived).
+Do **not** use `archive/scripts/obsolete_msft_test_flow.py` (archived).
 
 ---
 
@@ -79,6 +84,8 @@ Mailer/
 ├── linkedin_screenshot_outreach.py
 ├── linkedin_dom_outreach.py
 ├── linkedin_screenshot_msgs.py          # wrapper → screenshot_outreach
+├── linkedin_connect_outreach.py         # wrapper → connect_outreach
+├── linkedin_reengage.py                 # wrapper → reengage_outreach (inbox ghosted threads)
 ├── linkedin_outreach.py                 # wrapper → dom_outreach
 ├── variables.env
 ├── requirements.txt
@@ -89,6 +96,7 @@ Mailer/
 │   └── templates/
 │       ├── default/, google/, stripe/, databricks/, adobe/
 │       ├── linkedin.py                  # LinkedIn DM templates
+│       ├── reengage.py                  # Ghosted-thread re-engage templates
 │       └── signature.py
 │
 ├── data/
@@ -99,6 +107,11 @@ Mailer/
 │   ├── screenshot_outreach.py           # Screenshot pipeline + optional send
 │   ├── dom_outreach.py                  # DOM card-by-card outreach
 │   ├── send_message.py
+│   ├── connect_outreach.py
+│   ├── reengage_outreach.py             # Inbox ghosted re-engagement runner
+│   ├── inbox_crawler.py
+│   ├── reengage_eligibility.py
+│   ├── openai_reengage.py
 │   ├── message_composer.py
 │   ├── thread_history_check.py          # Scroll thread + vision skip
 │   ├── browser_session.py
@@ -111,15 +124,16 @@ Mailer/
 │   └── merge_linkedin_names_to_jobs.py
 │
 ├── scripts/
-│   ├── linkedin/
-│   │   ├── debug_linkedin_login.py
-│   │   └── test_linkedin_search_flow.py
-│   └── archive/
-│       └── obsolete_msft_test_flow.py
+│   └── linkedin/
+│       ├── debug_linkedin_login.py
+│       ├── test_linkedin_search_flow.py
+│       └── test_linkedin_composer_send.py
 │
 ├── archive/
 │   ├── config_backups/
-│   └── legacy/
+│   ├── legacy/
+│   └── scripts/
+│       └── obsolete_msft_test_flow.py
 │
 └── logs/
     ├── email/                           # pending.log, sent.log, summary.log
@@ -159,6 +173,8 @@ Do not commit real secrets.
 | `OUTREACH_FOLLOWUP_DAYS` | Skip LinkedIn send if you messaged within N days (default 7) |
 | `OUTREACH_LOG_RECONTACT_DAYS` | Skip if `linkedin_outreach_log.csv` shows sent/skipped_recent within N days (default 7) |
 | `OUTREACH_USE_PROFILE_VISION` | Screenshot profile + ChatGPT before send (default True) |
+| `REENGAGE_MIN_DAYS`, `REENGAGE_COOLDOWN_DAYS`, `REENGAGE_MAX_PER_SESSION` | Ghosted inbox re-engage: min idle days, log cooldown, session cap |
+| `REENGAGE_DELAY_MIN_SECONDS` / `REENGAGE_DELAY_MAX_SECONDS` | Pause between re-engage sends (default 20–60) |
 | `OUTREACH_CANDIDATE_BRIEF` | Facts ChatGPT uses when drafting messages |
 | `linkedin/prompt_style.py` | Humanizer-style DM rules injected into ChatGPT message prompts |
 | `LINKEDIN_OUTREACH_COMPANY`, `LINKEDIN_OUTREACH_ROLE` | Defaults for outreach CLIs |
@@ -259,6 +275,45 @@ python3.11 linkedin_dom_outreach.py --follow-up-only
 ```
 
 Log: `logs/companies/<Company>/recruiter_outreach.csv`
+
+---
+
+## LinkedIn ghosted re-engagement (inbox-only)
+
+Re-opens **messaging inbox** threads where you sent the last message, the recipient never replied, and last activity is at least **7 days** ago. Messages are curious, role-specific questions (engineering managers, senior/staff, principal, recruiters)—not job applications, referrals, or “just following up” copy.
+
+**Eligibility (include all):**
+
+- 1st-degree connection (Message available on profile)
+- Last message is yours; no inbound reply after it
+- Last activity ≥ `REENGAGE_MIN_DAYS` (default 7)
+- Headline matches engineering or recruiting keywords
+
+**Skipped when:** active thread under 7d; re-engaged in past `REENGAGE_COOLDOWN_DAYS` (30); declined; recent job/referral ask in your outbound; ongoing discussion; re-engage template already in thread; blocked names (`LINKEDIN_OUTREACH_SKIP_NAMES`).
+
+```bash
+# Preview eligible threads + message drafts (no send)
+python3.11 linkedin_reengage.py --dry-run --max-sends 100
+
+# Send up to 100 per session, 20–60s between sends
+python3.11 linkedin_reengage.py --send --max-sends 100
+
+# Overrides
+python3.11 linkedin_reengage.py --send --min-days 10 --cooldown-days 30 --inbox-limit 500
+python3.11 linkedin_reengage.py --send --force-resend   # bypass 30-day log cooldown (testing)
+```
+
+**Outputs**
+
+| Path | Content |
+|------|---------|
+| `logs/linkedin/reengage_log.csv` | Per-thread send/skip (30-day cooldown for `sent`) |
+| `logs/linkedin/reengage_previews.md` | Dry-run message previews |
+| `logs/linkedin/reengage/` | Profile screenshots + `reengage_failures/` |
+
+Success metric: **reply** (tracked manually in v1; not auto-detected).
+
+Settings in `config/settings.py`: `REENGAGE_*` (min days, cooldown, max per session, delays, inbox scroll cap).
 
 ---
 

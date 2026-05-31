@@ -12,12 +12,14 @@ from playwright.sync_api import Page
 from linkedin.message_composer import (
     COMPOSER_SELECTORS,
     prepare_composer_for_send,
+    scroll_composer_after_thread_check,
+    send_connect_invitation,
     send_message_in_composer,
-    type_connect_note,
 )
 from linkedin.browser_session import sleep
 from linkedin.profile_vision import evaluate_profile_before_send
 from linkedin.outreach_log import should_skip_from_log
+from linkedin.name_utils import names_match_for_profile
 from linkedin.thread_history_check import dismiss_message_overlay, should_skip_recent_send
 from config import settings as config
 from config import environment as p2
@@ -77,6 +79,59 @@ OPEN_MESSAGE_FROM_MORE_JS = """() => {
     for (const el of main.querySelectorAll('div[role="button"], button, a, span')) {
         const t = (el.innerText || '').trim();
         if (t === 'Message') {
+            el.click();
+            return true;
+        }
+    }
+    return false;
+}"""
+
+OPEN_CONNECT_JS = """() => {
+    const main = document.querySelector('main');
+    if (!main) return false;
+    const clickConnect = () => {
+        for (const b of main.querySelectorAll('button, a[role="button"]')) {
+            const t = (b.innerText || '').trim();
+            const aria = (b.getAttribute('aria-label') || '').toLowerCase();
+            if (t === 'Connect' || aria === 'connect'
+                || (aria.includes('invite') && aria.includes('connect'))) {
+                b.click();
+                return true;
+            }
+        }
+        return false;
+    };
+    if (clickConnect()) return true;
+    let hasFollow = false;
+    for (const b of main.querySelectorAll('button')) {
+        const t = (b.innerText || '').trim();
+        if (t === 'Follow') hasFollow = true;
+    }
+    const openMore = () => {
+        for (const b of main.querySelectorAll('button, button[aria-label]')) {
+            const t = (b.innerText || '').trim();
+            const aria = (b.getAttribute('aria-label') || '').toLowerCase();
+            if (t === 'More' || aria.includes('more actions') || aria === 'more') {
+                b.click();
+                return true;
+            }
+        }
+        return false;
+    };
+    if (hasFollow || !clickConnect()) {
+        if (openMore()) return 'more';
+    }
+    return false;
+}"""
+
+OPEN_CONNECT_FROM_MORE_JS = """() => {
+    const main = document.querySelector('main');
+    if (!main) return false;
+    for (const el of main.querySelectorAll('div[role="button"], button, a, span, li')) {
+        const t = (el.innerText || '').trim();
+        const aria = (el.getAttribute('aria-label') || '').toLowerCase();
+        if (t === 'Connect' || aria === 'connect'
+            || (aria.includes('invite') && aria.includes('connect'))) {
             el.click();
             return true;
         }
@@ -219,34 +274,60 @@ def open_message_on_profile(page: Page) -> bool:
     return False
 
 
-def _click_connect_on_profile(page: Page) -> bool:
+def open_connect_on_profile(page: Page) -> bool:
+    """Click Connect on profile top card (not global nav). Handles More → Connect."""
     try:
-        if page.evaluate(
-            """() => {
-            const main = document.querySelector('main');
-            if (!main) return false;
-            for (const b of main.querySelectorAll('button')) {
-                const t = (b.innerText || '').trim();
-                const aria = (b.getAttribute('aria-label') || '').toLowerCase();
-                if (t === 'Connect' || aria === 'connect') {
-                    b.click();
-                    return true;
-                }
-            }
-            return false;
-        }"""
-        ):
-            return True
+        page.evaluate("window.scrollTo(0, 0)")
+        sleep(0.4, 0.8)
     except Exception:
         pass
-    btn = page.locator("main button").filter(has_text=re.compile(r"^Connect$", re.I)).first
-    if btn.count():
-        try:
-            btn.click(force=True, timeout=8000)
+
+    if not _wait_for_profile_shell(page):
+        return False
+
+    opened = page.evaluate(OPEN_CONNECT_JS)
+    if opened is True:
+        sleep(0.5, 1.2)
+        return True
+
+    if opened == "more":
+        sleep(0.4, 0.8)
+        if page.evaluate(OPEN_CONNECT_FROM_MORE_JS):
+            sleep(0.5, 1.2)
             return True
+
+    more_btn = page.locator(
+        'main button[aria-label*="More actions"], main button[aria-label*="more actions"]'
+    ).first
+    if more_btn.count():
+        try:
+            more_btn.click(force=True, timeout=5000)
+            sleep(0.4, 0.8)
+            if page.evaluate(OPEN_CONNECT_FROM_MORE_JS):
+                sleep(0.5, 1.2)
+                return True
         except Exception:
             pass
+
+    for sel in (
+        "main button:has-text('Connect')",
+        "main a:has-text('Connect')",
+        "main button[aria-label*='Invite'][aria-label*='connect']",
+        "main button[aria-label='Connect']",
+    ):
+        loc = page.locator(sel).first
+        if loc.count():
+            try:
+                loc.click(force=True, timeout=8000)
+                sleep(0.5, 1.2)
+                return True
+            except Exception:
+                continue
     return False
+
+
+def _click_connect_on_profile(page: Page) -> bool:
+    return open_connect_on_profile(page)
 
 
 def _save_send_failure_screenshot(page: Page, output_dir: Path | None, name: str) -> None:
@@ -262,6 +343,45 @@ def _save_send_failure_screenshot(page: Page, output_dir: Path | None, name: str
         print(f"   Saved failure screenshot: {path.name}")
     except Exception as exc:
         print(f"   Could not save failure screenshot: {exc}")
+
+
+def resolve_profile_url_from_search(page: Page, name: str) -> str:
+    """Resolve /in/ URL from the current search results page (fuzzy name match)."""
+    try:
+        raw = page.evaluate(
+            """(maxCards) => {
+            const out = [];
+            const seen = new Set();
+            for (const a of document.querySelectorAll('main a[href*="/in/"]')) {
+                const href = (a.href || '').split('?')[0].replace(/\\/$/, '');
+                if (!href || seen.has(href) || href.includes('/company/')) continue;
+                seen.add(href);
+                let card = a.closest('li') || a.closest('[data-chameleon-result-urn]');
+                if (!card) {
+                    let p = a.parentElement;
+                    for (let i = 0; i < 8 && p; i++) {
+                        if ((p.innerText || '').length > 80) { card = p; break; }
+                        p = p.parentElement;
+                    }
+                }
+                const text = (card || a).innerText || '';
+                const lines = text.split('\\n').map(s => s.trim()).filter(Boolean);
+                if (!lines.length) continue;
+                let n = lines[0].replace(/[•·].*$/, '').trim();
+                if (n.length < 2) continue;
+                out.push({ name: n, href });
+                if (out.length >= maxCards) break;
+            }
+            return out;
+        }""",
+            40,
+        )
+    except Exception:
+        return ""
+    for row in raw or []:
+        if names_match_for_profile(row.get("name", ""), name):
+            return (row.get("href") or "").strip()
+    return ""
 
 
 def _goto_profile(page: Page, profile_url: str) -> bool:
@@ -307,21 +427,18 @@ def send_from_search_card(
         print(f"   Skipped {name}")
         return "skipped", "", message_to_send
 
-    if action == "connect":
-        if not _click_action_on_card(page, name, "connect"):
-            print(f"   Connect button not found for {name}")
-            return "failed", "Connect not found on search card", message_to_send
-        sleep(p2.LINKEDIN_MODAL_WAIT_MIN, p2.LINKEDIN_MODAL_WAIT_MAX)
-        type_connect_note(page, message_to_send[:300])
-        page.locator("button:has-text('Send'), button[aria-label*='Send']").first.click(
-            timeout=8000
-        )
-        sleep(1.5, 3.0)
-        print(f"   Connect note sent to {name}")
-        return "sent", "", message_to_send
-
     url = (profile_url or "").strip()
     if not url:
+        url = resolve_profile_url_from_search(page, name)
+    if not url:
+        if action == "connect":
+            note = message_to_send[: int(getattr(config, "LINKEDIN_CONNECT_NOTE_MAX_LEN", 250))]
+            if _click_action_on_card(page, name, "connect"):
+                if send_connect_invitation(page, note, fallback_without_note=True):
+                    print(f"   Connect request sent to {name} (search card)")
+                    return "sent", "", note
+            print(f"   Connect button not found for {name} (no profile URL)")
+            return "failed", "Connect not found; no profile URL", note
         print(f"   Skipped {name}: no profile URL")
         return "skipped_no_url", "No profile URL from search extraction", message_to_send
 
@@ -334,7 +451,8 @@ def send_from_search_card(
             print(f"   Skipped {name}: {log_reason}")
             return "skipped_logged", log_reason, message_to_send
 
-    print(f"   Profile-first: {name}")
+    path_label = "Profile-first connect" if action == "connect" else "Profile-first"
+    print(f"   {path_label}: {name}")
     if not _goto_profile(page, url):
         _save_send_failure_screenshot(page, output_dir, name)
         return "failed", "Could not load profile", message_to_send
@@ -369,17 +487,22 @@ def send_from_search_card(
         return "skipped_pending", "Connection request pending", message_to_send
 
     if action == "connect":
-        if not _click_connect_on_profile(page):
-            print(f"   Connect on profile failed for {name}")
-            return "failed", "Connect not available on profile", message_to_send
-        sleep(p2.LINKEDIN_MODAL_WAIT_MIN, p2.LINKEDIN_MODAL_WAIT_MAX)
-        type_connect_note(page, message_to_send[:300])
-        page.locator("button:has-text('Send'), button[aria-label*='Send']").first.click(
-            timeout=8000
-        )
-        sleep(1.5, 3.0)
-        print(f"   Connect note sent to {name}")
-        return "sent", "", message_to_send
+        note = message_to_send[: int(getattr(config, "LINKEDIN_CONNECT_NOTE_MAX_LEN", 250))]
+        if not open_connect_on_profile(page):
+            print(f"   Connect on profile failed for {name} (try More menu / Follow layout)")
+            _save_send_failure_screenshot(page, output_dir, name)
+            return "failed", "Connect not available on profile", note
+        sleep(0.8, 1.5)
+        if send_connect_invitation(page, note, fallback_without_note=True):
+            print(f"   Connect request sent to {name}")
+            dismiss_message_overlay(page)
+            return "sent", "", note
+        if _profile_messaging_state(page) == "pending":
+            print(f"   Connect pending for {name} (verified on profile)")
+            dismiss_message_overlay(page)
+            return "sent", "", note
+        _save_send_failure_screenshot(page, output_dir, name)
+        return "failed", "Connect send failed (note and without-note)", note
 
     if state == "connect" and not open_message_on_profile(page):
         print(f"   Only Connect available for {name}; use connect action")
@@ -411,6 +534,7 @@ def send_from_search_card(
     elif bypass_thread_check:
         print("   Thread check bypassed (--force-send)")
 
+    scroll_composer_after_thread_check(page)
     prepare_composer_for_send(page)
     if send_message_in_composer(page, message_to_send):
         print(f"   Message sent to {name}")
@@ -443,18 +567,35 @@ def _click_action_on_card(page: Page, name: str, action: str) -> bool:
                 return True
         except Exception:
             pass
+        if label == "connect":
+            try:
+                btn = card.locator(
+                    "button[aria-label*='connect'], button[aria-label*='Invite']"
+                ).first
+                if btn.count():
+                    btn.click(force=True, timeout=5000)
+                    return True
+            except Exception:
+                pass
     return page.evaluate(
         """({ target, label }) => {
         const t = target.toLowerCase();
         const first = target.split(' ')[0].toLowerCase();
+        const matchLabel = (txt, aria) => {
+            const a = (aria || '').toLowerCase();
+            if (txt === label) return true;
+            if (label === 'connect' && (txt === 'connect' || a.includes('connect') || a.includes('invite'))) return true;
+            return false;
+        };
         for (const a of document.querySelectorAll('main a[href*="/in/"]')) {
             let card = a.closest('li') || a.closest('[data-chameleon-result-urn]');
             if (!card) continue;
             const text = (card.innerText || '').toLowerCase();
             if (!text.includes(t) && !text.startsWith(first)) continue;
-            for (const el of card.querySelectorAll('button, a')) {
+            for (const el of card.querySelectorAll('button, a, [role="button"]')) {
                 const txt = (el.innerText || '').trim().toLowerCase();
-                if (txt === label) { el.click(); return true; }
+                const aria = el.getAttribute('aria-label') || '';
+                if (matchLabel(txt, aria)) { el.click(); return true; }
             }
         }
         return false;

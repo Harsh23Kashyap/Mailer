@@ -22,7 +22,7 @@ MESSAGE_TYPE_TEMPLATES: dict[str, str] = {
     "reply_wrong_area": config.OUTREACH_MSG_REPLY_WRONG_AREA,
 }
 
-CONNECT_NOTE_MAX_LEN = 300
+CONNECT_NOTE_MAX_LEN = int(getattr(config, "LINKEDIN_CONNECT_NOTE_MAX_LEN", 250))
 
 FOLLOWUP_MARKERS = [
     "just wanted to follow up once",
@@ -104,17 +104,18 @@ def generate_outreach_message(
             "\n\n"
             "Instructions:\n"
             "1. Start with a warm greeting and, if given, address the recipient by first name.\n"
-            "2. Clearly introduce the sender as a Software Engineer II at Apple, and specify the target role and company (e.g., 'I'm reaching out regarding {role} roles at {company}').\n"
-            "3. Include a brief but sincere compliment about the recipient’s background, achievements, or their work at the company. Use headline/context for light, respectful personalization (avoid over-familiarity).\n"
-            "4. Provide a concise, single-sentence overview of the sender’s work focus (e.g., distributed systems, large-scale infra, multi-agent AI), tailored to show direct relevance to the company/role.\n"
-            "5. List 2-3 concrete achievement bullets highlighting:\n"
+            "2. Clearly introduce the sender as a Software Engineer II at Apple, targeting SWE and FDE roles at {company} (use {role} in the message).\n"
+            "3. Include one short line: available to join by end of July, quick to start if there's a fit.\n"
+            "4. Include a brief but sincere compliment about the recipient’s background, achievements, or their work at the company. Use headline/context for light, respectful personalization (avoid over-familiarity).\n"
+            "5. Provide a concise, single-sentence overview of the sender’s work focus (e.g., distributed systems, large-scale infra, multi-agent AI), tailored to show direct relevance to the company/role.\n"
+            "6. List 2-3 concrete achievement bullets highlighting:\n"
             "   • Team scale: e.g., 'macOS coordinator in 600+ engineer org'\n"
             "   • Impact: e.g., 'Led incident response (700+ monthly), drove major reliability wins'\n"
             "   • Technical depth: e.g., 'Shipped novel multi-agent AI systems in prod environments'\n"
             "   • Adapt these bullets based on provided context, but do NOT remove or paraphrase\n"
-            "6. Succinctly explain why {filters.company} and the target role are uniquely appealing, showing research or genuine alignment.\n"
-            "7. Share an (optional) resume link, if provided, in a direct but polite way.\n"
-            "8. Sign off with a thank you and the sender's full signature: 'Harsh Kashyap'.\n"
+            "7. One sentence on why {filters.company} fits (specific, not generic fluff).\n"
+            "8. Share resume link if provided.\n"
+            "9. Sign off: 'Harsh Kashyap'.\n"
             "\n"
             "Format:\n"
             "- Output ONLY the message body, no headers, no markdown (avoid **, *, >, etc.), and absolutely NO em dashes (—).\n"
@@ -169,3 +170,76 @@ def thread_looks_like_duplicate(
 def thread_has_followup(thread_text: str) -> bool:
     lower = (thread_text or "").lower()
     return any(m in lower for m in FOLLOWUP_MARKERS)
+
+
+_INBOUND_BLOCK_PHRASES = (
+    "not associated",
+    "not affiliated",
+    "no longer at",
+    "no longer with",
+    "don't work at",
+    "do not work at",
+    "doesn't work at",
+    "does not work at",
+    "not at ",
+    "left the company",
+    "left ",
+    "never worked",
+    "not involved in hiring",
+    "not the right person",
+    "wrong person",
+    "wrong contact",
+    "not responsible for",
+    "please do not",
+    "please don't",
+    "do not contact",
+    "don't contact",
+    "not interested",
+    "unable to help",
+    "can't help",
+    "cannot help",
+    "not hiring",
+    "no longer recruiting",
+    "reach out to",
+    "contact our careers",
+    "apply on the website",
+    "apply through the website",
+    "careers portal",
+    "not the best person",
+    "someone else on our team",
+    "i'm not with",
+    "i am not with",
+    "i'm no longer",
+    "i am no longer",
+)
+
+
+def thread_inbound_blocks_send(
+    thread_text: str,
+    *,
+    company: str = "",
+) -> tuple[bool, str]:
+    """Text fallback: recipient declined, wrong company, or closed conversation."""
+    lower = (thread_text or "").lower()
+    if len(lower.strip()) < 40:
+        return False, ""
+
+    c = (company or "").strip().lower()
+    if c:
+        for stem in (
+            f"not at {c}",
+            f"don't work at {c}",
+            f"do not work at {c}",
+            f"no longer at {c}",
+            f"not with {c}",
+            f"not affiliated with {c}",
+            f"not associated with {c}",
+        ):
+            if stem in lower:
+                return True, f"Recipient indicated not at {company} (text fallback)"
+
+    for phrase in _INBOUND_BLOCK_PHRASES:
+        if phrase in lower:
+            return True, f"Thread indicates do not outreach: “{phrase}” (text fallback)"
+
+    return False, ""

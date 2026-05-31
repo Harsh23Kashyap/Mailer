@@ -12,9 +12,11 @@ from pathlib import Path
 from playwright.sync_api import Page, sync_playwright
 
 from linkedin.context import OutreachRun, build_run, navigate_search_page
+from linkedin.filters import outreach_recruiters_only, outreach_skip_names, partition_outreach_filters
 from linkedin.openai_helpers import generate_outreach_message
 from linkedin.outreach_log import append_outreach_log, outreach_log_path, preload_seen_keys
-from linkedin.send_message import send_from_search_card
+from linkedin.name_utils import names_match_for_profile
+from linkedin.send_message import resolve_profile_url_from_search, send_from_search_card
 from linkedin.browser_session import login_linkedin, persistent_context, sleep
 from linkedin.openai_vision import analyze_search_screenshot
 from config import settings as config
@@ -61,7 +63,8 @@ def _extract_via_js(page: Page, max_cards: int = 20) -> list[dict]:
             if (name.length < 2 || /^(message|connect|follow)$/i.test(name)) continue;
             const headline = lines.find((l, i) => i > 0 && l.length > 8) || lines[1] || '';
             const hasMessage = /\\bmessage\\b/i.test(text);
-            out.push({ name, headline, href, hasMessage });
+            const hasConnect = /\\bconnect\\b/i.test(text) || /\\binvite\\b/i.test(text);
+            out.push({ name, headline, href, hasMessage, hasConnect });
             if (out.length >= maxCards) break;
         }
         return out;
@@ -181,16 +184,57 @@ def _boxes_for_batch_after_scroll(page: Page, start: int, batch_size: int) -> li
     return boxes or []
 
 
-def _safe_screenshot(page: Page, path: Path, clip: dict | None, *, full_page_fallback: bool = True) -> None:
+SCREENSHOT_TIMEOUT_MS = 45_000
+
+
+def _safe_screenshot(
+    page: Page,
+    path: Path,
+    clip: dict | None,
+    *,
+    full_page_fallback: bool = False,
+) -> bool:
+    """
+    Save a search-results screenshot. Prefer clipped/viewport captures (fast).
+    Full-page is optional and often times out on LinkedIn (font loading).
+    """
+    common = {"path": str(path), "timeout": SCREENSHOT_TIMEOUT_MS, "animations": "disabled"}
+
     clipped = _clamp_clip_to_viewport(page, clip) if clip else None
     if clipped:
         try:
-            page.screenshot(path=str(path), clip=clipped)
-            return
+            page.screenshot(clip=clipped, **common)
+            return True
         except Exception as exc:
-            print(f"  Clip failed ({exc}); full-page fallback.")
+            print(f"  Clip failed ({exc}); trying viewport.")
+
+    try:
+        page.screenshot(**common)
+        return True
+    except Exception as exc:
+        print(f"  Viewport screenshot failed ({exc})")
+
+    try:
+        main = page.locator("main").first
+        if main.count():
+            main.screenshot(path=str(path), timeout=20_000, animations="disabled")
+            return True
+    except Exception as exc:
+        print(f"  Main panel screenshot failed ({exc})")
+
     if full_page_fallback:
-        page.screenshot(path=str(path), full_page=True)
+        try:
+            page.screenshot(
+                path=str(path),
+                full_page=True,
+                timeout=SCREENSHOT_TIMEOUT_MS,
+                animations="disabled",
+            )
+            return True
+        except Exception as exc:
+            print(f"  Full-page screenshot failed ({exc})")
+
+    return False
 
 
 def capture_one_search_page(
@@ -229,17 +273,19 @@ def capture_one_search_page(
             clip = _combined_clip(batch_boxes)
             global_batch += 1
             path = output_dir / f"batch_p{page_num}_{global_batch:02d}_rows{start + 1}-{end}.png"
-            _safe_screenshot(page, path, clip)
-            print(f"  Saved {path.name} ({end - start} people)")
-            shots.append(path)
+            if _safe_screenshot(page, path, clip):
+                print(f"  Saved {path.name} ({end - start} people)")
+                shots.append(path)
+            else:
+                print(f"  Skipped {path.name} (screenshot failed)")
             sleep(0.8, 1.5)
         return shots, global_batch
 
     if total == 0:
-        print("  No result cards found; saving full-page fallback screenshot.")
+        print("  No result cards found; saving viewport fallback screenshot.")
         path = output_dir / f"page{page_num}_full.png"
-        page.screenshot(path=str(path), full_page=True)
-        shots.append(path)
+        if _safe_screenshot(page, path, None, full_page_fallback=True):
+            shots.append(path)
         return shots, global_batch
 
     for start in range(0, total, batch_size):
@@ -255,15 +301,22 @@ def capture_one_search_page(
         clip = _combined_clip(boxes)
         global_batch += 1
         path = output_dir / f"batch_p{page_num}_{global_batch:02d}_rows{start + 1}-{end}.png"
+        saved = False
         try:
             if clip:
-                _safe_screenshot(page, path, clip, full_page_fallback=False)
+                saved = _safe_screenshot(page, path, clip)
             else:
-                cards.nth(start).screenshot(path=str(path))
+                cards.nth(start).screenshot(
+                    path=str(path), timeout=SCREENSHOT_TIMEOUT_MS, animations="disabled"
+                )
+                saved = True
         except Exception:
-            _safe_screenshot(page, path, clip)
-        print(f"  Saved {path.name} ({end - start} people)")
-        shots.append(path)
+            saved = _safe_screenshot(page, path, clip)
+        if saved:
+            print(f"  Saved {path.name} ({end - start} people)")
+            shots.append(path)
+        else:
+            print(f"  Skipped {path.name} (screenshot failed)")
         sleep(0.8, 1.5)
 
     return shots, global_batch
@@ -354,13 +407,28 @@ def send_people_on_page(
         message = person.get("message", "")
         if not name or not message:
             continue
+        from linkedin.name_utils import name_is_blocked
+
+        blocked, block_reason = name_is_blocked(name)
+        if blocked:
+            print(f"  Skip blocked name: {name} ({block_reason})")
+            person["send_status"] = "skipped_name"
+            person["skip_reason"] = block_reason
+            person["message_sent"] = "No"
+            _record_outreach_attempt(company, person, "skipped_name", block_reason)
+            continue
+        profile_url = (person.get("profile_url") or "").strip()
+        if not profile_url:
+            profile_url = resolve_profile_url_from_search(page, name)
+            if profile_url:
+                person["profile_url"] = profile_url
         print(f"\nSending to {name} ({person.get('action', 'message')}, page {page_num})...")
         status, reason, msg_used = send_from_search_card(
             page,
             name,
             message,
             person.get("action", "message"),
-            profile_url=person.get("profile_url", ""),
+            profile_url=profile_url,
             output_dir=output_dir,
             company=company,
             role=role,
@@ -408,14 +476,26 @@ def extract_people_from_search_dom(
             continue
         seen_names.add(key)
         headline = row.get("headline", "")
+        from linkedin.name_utils import name_is_blocked
+
+        blocked, _ = name_is_blocked(name)
+        if blocked:
+            continue
+        if outreach_recruiters_only() and headline:
+            from linkedin.filters import headline_signals_recruiting
+
+            if not headline_signals_recruiting(headline):
+                continue
         has_message = row.get("hasMessage", True)
+        has_connect = row.get("hasConnect", not has_message)
         first = name.split()[0] if name else "there"
+        action = "message" if has_message else ("connect" if has_connect else "connect")
         people.append(
             {
                 "name": name,
                 "headline": headline,
                 "profile_url": row.get("href", ""),
-                "action": "message" if has_message else "connect",
+                "action": action,
                 "message": generate_outreach_message(
                     message_type="main" if has_message else "connect",
                     first_name=first,
@@ -435,22 +515,19 @@ def extract_people_from_search_dom(
 def merge_profile_urls_from_page(page: Page, people: list[dict]) -> None:
     """Attach LinkedIn /in/ URLs from the open search page (vision often omits them)."""
     rows = _extract_via_js(page, 40)
-    lookup: dict[str, str] = {}
-    for row in rows:
-        name = (row.get("name") or "").strip()
-        href = row.get("href") or ""
-        if not name or not href:
-            continue
-        lookup[name.lower()] = href
-        first = name.split()[0].lower()
-        lookup.setdefault(first, href)
     for person in people:
-        if person.get("profile_url"):
+        if (person.get("profile_url") or "").strip():
             continue
         name = (person.get("name") or "").strip()
-        url = lookup.get(name.lower()) or lookup.get(name.split()[0].lower(), "")
-        if url:
-            person["profile_url"] = url
+        if not name:
+            continue
+        for row in rows:
+            href = (row.get("href") or "").strip()
+            if not href:
+                continue
+            if names_match_for_profile(row.get("name", ""), name):
+                person["profile_url"] = href
+                break
 
 
 def write_copy_paste_outputs(
@@ -500,6 +577,10 @@ def report_send_results(
     skipped_recent = [p for p in all_people if p.get("send_status") == "skipped_recent"]
     skipped_no_url = [p for p in all_people if p.get("send_status") == "skipped_no_url"]
     skipped_profile = [p for p in all_people if p.get("send_status") == "skipped_profile"]
+    skipped_name = [p for p in all_people if p.get("send_status") == "skipped_name"]
+    skipped_not_recruiter = [
+        p for p in all_people if p.get("send_status") == "skipped_not_recruiter"
+    ]
     skipped = [p for p in all_people if p.get("send_status") == "skipped_duplicate"]
     _terminal_skip = (
         "sent",
@@ -508,6 +589,8 @@ def report_send_results(
         "skipped_recent",
         "skipped_no_url",
         "skipped_profile",
+        "skipped_name",
+        "skipped_not_recruiter",
         "skipped_pending",
         "skipped_connect_only",
     )
@@ -530,11 +613,17 @@ def report_send_results(
     print(f"  Sent (passed):     {len(sent)}")
     print(f"  Failed:            {len(failed)}  ← send these manually")
     if skipped_recent:
-        print(f"  Skipped (recent):  {len(skipped_recent)}  ← already messaged (7d)")
+        print(
+            f"  Skipped (thread):  {len(skipped_recent)}  ← recent DM, duplicate, or recipient declined"
+        )
     if skipped_no_url:
         print(f"  Skipped (no URL):  {len(skipped_no_url)}  ← missing profile link")
     if skipped_profile:
         print(f"  Skipped (profile): {len(skipped_profile)}  ← Open to Work / not a fit")
+    if skipped_name:
+        print(f"  Skipped (name):    {len(skipped_name)}  ← blocked name list")
+    if skipped_not_recruiter:
+        print(f"  Skipped (role):    {len(skipped_not_recruiter)}  ← not recruiting/talent headline")
     if skipped:
         print(f"  Skipped duplicate: {len(skipped)}")
     if not_attempted:
@@ -734,6 +823,11 @@ def run(
     mode = "vision+send" if use_vision else "DOM templates"
     start_page = max(1, start_page)
     print(f"Company: {outreach.company} | Role: {outreach.role} | Mode: {mode}")
+    skip_names = outreach_skip_names()
+    if skip_names:
+        print(f"Skip names: {', '.join(skip_names)}")
+    if outreach_recruiters_only():
+        print("Recruiters only: yes (non-recruiting headlines filtered)")
     print(f"Search pages: {start_page}–{pages} (of {pages} max)")
     print(f"Logs: {output_dir}")
     log_path = outreach_log_path(outreach.company)
@@ -804,7 +898,14 @@ def run(
                 print(f"  DOM: {len(page_people)} people — {[p['name'] for p in page_people[:8]]}")
 
             merge_profile_urls_from_page(page, page_people)
+            page_people, filtered_people = partition_outreach_filters(page_people)
+            if filtered_people:
+                print(
+                    f"  Filtered out {len(filtered_people)} "
+                    f"(blocked names / non-recruiter headlines)"
+                )
             all_people.extend(page_people)
+            all_people.extend(filtered_people)
 
             if do_send and page_people:
                 remaining = max_sends - total_sent

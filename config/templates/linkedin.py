@@ -15,15 +15,15 @@ _OUTREACH_ACHIEVEMENT_BULLETS = """Recently:
 
 OUTREACH_MSG_MAIN = """Hi {first_name}, hope you're doing well!
 
-I'm a Software Engineer II at Apple, reaching out regarding the {role} role at {company}.
+I'm a Software Engineer II at Apple, reaching out about {role} opportunities at {company} (SWE and FDE paths both interest me).
 
 My work focuses on solving ambiguous, high-impact engineering problems and turning them into production systems.
 
 """ + _OUTREACH_ACHIEVEMENT_BULLETS + """
 
-I enjoy working on problems where the solution is not obvious upfront and requires combining systems, data, and domain understanding.
+I enjoy problems that need systems thinking, strong execution, and working closely with product and customers (especially relevant for FDE-style work).
 
-The way {company} approaches real-world, end-to-end problem solving really aligns with my preferred way of working.
+I'm available to join by end of July and can start quickly if there's a fit.
 
 Resume: {resume_link}
 
@@ -31,7 +31,7 @@ Resume: {resume_link}
 
 OUTREACH_MSG_CONNECT = (
     "Hi {first_name}, hope you're doing well! I'm a Software Engineer II at Apple, "
-    "reaching out regarding {role} at {company}. Would love to connect."
+    "exploring SWE/FDE roles at {company}. Can join by end of July, quick to start. Would love to connect."
 )
 
 OUTREACH_MSG_FOLLOWUP_AFTER_ACCEPT = """Hi {first_name}, thanks for connecting!

@@ -19,8 +19,8 @@ LINKEDIN_POSITION = [
     "Talent",
 ]
 LINKEDIN_COMPANY = [
-    "Palantir Technologies",
-    "Palantir",
+    "Stripe",
+    "Stripe",
 ]
 LINKEDIN_PAGES = [
     1,
@@ -31,21 +31,28 @@ LINKEDIN_PAGES = [
 LINKEDIN_SEARCH_WAIT_SECONDS = 10  # Wait time (seconds) after opening search results before proceeding
 # Optional: custom note for connection requests. If empty, clicks "Send without a note".
 LINKEDIN_CONNECTION_NOTE = ""
+# Playwright connect outreach (linkedin_connect_outreach.py): max note length
+LINKEDIN_CONNECT_NOTE_MAX_LEN = 250
+LINKEDIN_CONNECT_MAX_PER_SESSION = 20
 
 # LINKEDIN RECRUITER OUTREACH (linkedin_dom_outreach.py, linkedin_screenshot_outreach.py)
 # Search URL: set LINKEDIN_OUTREACH_SEARCH_URL in variables.env (recommended).
 # Filters + templates: {company}, {role}, {first_name}, {resume_link}
 # Override per run: --company Google --role "ML Engineer"  (--url only if needed)
-LINKEDIN_OUTREACH_COMPANY = "Microsoft"  # default target; any company via --company
-LINKEDIN_OUTREACH_ROLE = "Software Engineering"  # role you're targeting; leave "" for generic engineering
+LINKEDIN_OUTREACH_COMPANY = "Stripe"  # default target; any company via --company
+LINKEDIN_OUTREACH_ROLE = "Recruiter"  # role you're targeting
+# First names or substrings to never message (case-insensitive)
+LINKEDIN_OUTREACH_SKIP_NAMES = ["noor", "harshit"]
+# When True, skip search results whose headline does not look like recruiting/talent/HR
+LINKEDIN_OUTREACH_RECRUITERS_ONLY = True
 # Fallback if not in variables.env — copy your LinkedIn search bar URL into variables.env instead
 LINKEDIN_OUTREACH_SEARCH_URL = (
     "https://www.linkedin.com/search/results/people/"
-    "?keywords=Talent&origin=FACETED_SEARCH&network=%5B%22F%22%5D"
-    "&geoUrn=%5B%22102713980%22%5D&currentCompany=%5B%221035%22%5D"
+    "?keywords=Talent&origin=GLOBAL_SEARCH_HEADER&network=%5B%22S%22,%22O%22%5D"
+    "&geoUrn=%5B%22102713980%22%5D&currentCompany=%5B%222135371%22%5D"
     "&page=1&spellCorrectionEnabled=true&prioritizeMessage=false"
 )
-LINKEDIN_OUTREACH_PAGES = 3
+LINKEDIN_OUTREACH_PAGES = 5
 LINKEDIN_OUTREACH_START_PAGE = 1  # override in variables.env after finishing earlier pages
 LINKEDIN_OUTREACH_MAX_PER_SESSION = 10
 OUTREACH_FOLLOWUP_DAYS = 7
@@ -56,7 +63,9 @@ OUTREACH_SCREENSHOT_BATCH_SIZE = 5
 OUTREACH_USE_PROFILE_VISION = True
 OUTREACH_CANDIDATE_BRIEF = (
     "Harsh Kashyap, Software Engineer II at Apple (ex PayPal, Cisco). "
-    "Backend, distributed systems, platform tooling, production-scale engineering. "
+    "Targeting SWE and FDE (Forward Deployed Engineer) roles at the target company. "
+    "Available to join by end of July 2026; quick to join / short notice OK. "
+    "Backend, distributed systems, platform tooling, customer-facing technical work for FDE. "
     "Startup experience: Licious, Tata 1mg. "
     "macOS tool for 600+ engineers (~$720K/yr savings); "
     "incident system 700+ issues/month across 8 teams; "
@@ -92,6 +101,49 @@ ENGINEERING_HIRING_KEYWORDS = [
     "developer tools",
     "india",
     "engineering",
+]
+
+# Ghosted 1st-connection re-engagement (linkedin_reengage.py) — inbox-only, reply-first
+REENGAGE_MIN_DAYS = 7
+REENGAGE_COOLDOWN_DAYS = 30
+REENGAGE_MAX_PER_SESSION = 100
+REENGAGE_DELAY_MIN_SECONDS = 20
+REENGAGE_DELAY_MAX_SECONDS = 60
+REENGAGE_USE_PROFILE_VISION = True
+REENGAGE_INBOX_MAX_CONVERSATIONS = 500
+
+REENGAGE_ENGINEERING_TITLE_KEYWORDS = [
+    "software engineer",
+    "senior software engineer",
+    "staff engineer",
+    "principal engineer",
+    "distinguished engineer",
+    "engineering manager",
+    "senior engineering manager",
+    "director of engineering",
+    "director, engineering",
+    "vp engineering",
+    "vp of engineering",
+    "head of engineering",
+    "tech lead",
+    "technical lead",
+    "platform engineer",
+    "infrastructure engineer",
+    "backend engineer",
+    "machine learning engineer",
+]
+
+REENGAGE_RECRUITER_TITLE_KEYWORDS = [
+    "recruiter",
+    "technical recruiter",
+    "senior recruiter",
+    "talent partner",
+    "talent acquisition",
+    "recruiting manager",
+    "university recruiter",
+    "campus recruiter",
+    "sourcer",
+    "staffing",
 ]
 
 # Templates: config/templates/<company>/ and config/templates/linkedin.py

@@ -30,6 +30,21 @@ def default_search_url() -> str:
     return (p2.LINKEDIN_OUTREACH_SEARCH_URL or "").strip()
 
 
+def people_search_url(*, keywords: str, base_url: str = "") -> str:
+    """Build People search URL from keywords, or return base_url if provided."""
+    if (base_url or "").strip():
+        return base_url.strip()
+    from urllib.parse import quote_plus
+
+    q = quote_plus((keywords or "").strip())
+    if not q:
+        raise ValueError("Search keywords required (position + company or --url).")
+    return (
+        "https://www.linkedin.com/search/results/people/"
+        f"?keywords={q}&origin=GLOBAL_SEARCH_HEADER"
+    )
+
+
 def default_company() -> str:
     return (
         getattr(config, "LINKEDIN_OUTREACH_COMPANY", None)
@@ -65,6 +80,10 @@ class OutreachRun:
         return self.log_dir / "screenshot_msgs"
 
     @property
+    def connect_requests_dir(self) -> Path:
+        return self.log_dir / "connect_requests"
+
+    @property
     def recruiter_csv(self) -> Path:
         return self.log_dir / "recruiter_outreach.csv"
 
@@ -74,14 +93,19 @@ def build_run(
     company: str | None = None,
     role: str | None = None,
     search_url: str | None = None,
+    position: str | None = None,
 ) -> OutreachRun:
     co = (company or default_company()).strip()
     rl = (role if role is not None else default_role()).strip() or "engineering"
-    url = (search_url or default_search_url()).strip()
+    url = (search_url or "").strip()
+    if not url:
+        url = default_search_url()
+    if not url and position:
+        url = people_search_url(keywords=f"{position.strip()} {co}".strip())
     if not url:
         raise ValueError(
-            "Missing search URL. Set LINKEDIN_OUTREACH_SEARCH_URL in variables.env "
-            "(or config/settings.py), or pass --url once."
+            "Missing search URL. Set LINKEDIN_OUTREACH_SEARCH_URL in variables.env, "
+            "or pass --url, or pass --position with --company."
         )
     return OutreachRun(company=co, role=rl, slug=slugify_company(co), search_url=url)
 

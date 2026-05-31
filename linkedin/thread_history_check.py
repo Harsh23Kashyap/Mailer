@@ -10,7 +10,7 @@ from pathlib import Path
 from playwright.sync_api import Page
 
 from linkedin.message_composer import fixed_sleep
-from linkedin.openai_helpers import thread_looks_like_duplicate
+from linkedin.openai_helpers import thread_inbound_blocks_send, thread_looks_like_duplicate
 from linkedin.browser_session import sleep
 from linkedin.openai_vision import analyze_thread_for_recent_send
 from config import settings as config
@@ -36,6 +36,17 @@ THREAD_READ_SELECTORS = [
     "div.msg-s-message-list",
     "div.msg-conversation-scrollable",
 ]
+
+# skip_type values where we block without requiring a recent-outbound timestamp
+THREAD_INBOUND_SKIP_TYPES = frozenset({
+    "duplicate_outreach",
+    "not_at_company",
+    "not_associated",
+    "wrong_contact",
+    "recipient_declined",
+    "do_not_contact",
+    "conversation_closed",
+})
 
 THREAD_SCROLL_JS = """() => {
     const selectors = [
@@ -206,6 +217,10 @@ def _fallback_text_check(
     ):
         return True, "Duplicate outreach detected in thread (text fallback)"
 
+    blocked, block_reason = thread_inbound_blocks_send(text, company=company)
+    if blocked:
+        return True, block_reason
+
     return False, ""
 
 
@@ -214,34 +229,47 @@ def _vision_thread_result(
     *,
     name: str,
     days: int,
+    company: str,
+    role: str,
 ) -> dict:
     return analyze_thread_for_recent_send(
         shot,
         recipient_name=name,
         days=days,
+        company=company,
+        role=role,
     )
 
 
 def _trust_vision_skip(result: dict, *, days: int) -> bool:
-    """Only skip when vision shows a recent outbound message, not on empty/uncertain reads."""
+    """Skip when vision confirms recent outbound or inbound blockers (decline, wrong company, etc.)."""
     if not result.get("skip"):
         return False
+
     confidence = str(result.get("confidence") or "low").lower()
-    if confidence == "low":
-        return False
-    ago = result.get("last_outbound_days_ago")
-    if ago is not None:
-        try:
-            if int(ago) > days:
-                return False
-        except (TypeError, ValueError):
-            pass
-    elif confidence != "high":
-        return False
+    skip_type = str(result.get("skip_type") or "none").lower()
     reason_l = str(result.get("reason") or "").lower()
     if "empty" in reason_l and "thread" in reason_l:
         return False
-    return True
+    if skip_type == "unclear" or confidence == "low":
+        return False
+
+    if skip_type in THREAD_INBOUND_SKIP_TYPES:
+        return confidence in ("high", "medium")
+
+    if skip_type == "recent_outbound" or skip_type == "none":
+        ago = result.get("last_outbound_days_ago")
+        if ago is not None:
+            try:
+                if int(ago) > days:
+                    return False
+            except (TypeError, ValueError):
+                pass
+        elif confidence != "high":
+            return False
+        return True
+
+    return confidence in ("high", "medium")
 
 
 def _apply_vision_skip(result: dict, *, days: int) -> tuple[bool, str]:
@@ -252,10 +280,17 @@ def _apply_vision_skip(result: dict, *, days: int) -> tuple[bool, str]:
                 f"({result.get('reason') or 'low confidence'}); OK to send"
             )
         return False, ""
-    reason = result.get("reason") or f"Outbound message within last {days} days"
+    skip_type = str(result.get("skip_type") or "").strip()
+    reason = result.get("reason") or f"Thread check: {skip_type or 'do not send'}"
     ago = result.get("last_outbound_days_ago")
-    if ago is not None:
+    if ago is not None and str(result.get("skip_type") or "") in (
+        "recent_outbound",
+        "none",
+        "",
+    ):
         reason = f"{reason} (~{ago}d ago)"
+    if skip_type and skip_type not in reason.lower():
+        reason = f"[{skip_type}] {reason}"
     print(f"   Skip: {reason}")
     return True, reason
 
@@ -286,7 +321,9 @@ def should_skip_recent_send(
     if shot and p2.OPENAI_API_KEYS:
         try:
             print(f"   ChatGPT thread check ({days}d window)...")
-            result = _vision_thread_result(shot, name=name, days=days)
+            result = _vision_thread_result(
+                shot, name=name, days=days, company=company, role=role
+            )
             skip, reason = _apply_vision_skip(result, days=days)
             if skip:
                 return True, reason
@@ -300,7 +337,9 @@ def should_skip_recent_send(
                     return False, ""
                 shot2 = capture_thread_screenshot(page, output_dir, f"{name}_recheck")
                 if shot2:
-                    result2 = _vision_thread_result(shot2, name=name, days=days)
+                    result2 = _vision_thread_result(
+                        shot2, name=name, days=days, company=company, role=role
+                    )
                     skip2, reason2 = _apply_vision_skip(result2, days=days)
                     if skip2:
                         return True, reason2
@@ -316,8 +355,29 @@ def should_skip_recent_send(
 
 
 def dismiss_message_overlay(page: Page) -> None:
+    """Close DM overlay without triggering 'discard message' when possible."""
+    try:
+        from linkedin.message_composer import _dismiss_discard_message_dialog
+
+        _dismiss_discard_message_dialog(page, discard=True)
+    except Exception:
+        pass
+    try:
+        close = page.locator(
+            'button[aria-label*="Close your conversation"], '
+            'button.msg-overlay-bubble-header__control--close'
+        ).first
+        if close.count() and close.is_visible():
+            close.click(timeout=3000)
+            sleep(0.3, 0.6)
+            return
+    except Exception:
+        pass
     try:
         page.keyboard.press("Escape")
         sleep(0.3, 0.6)
+        from linkedin.message_composer import _dismiss_discard_message_dialog
+
+        _dismiss_discard_message_dialog(page, discard=True)
     except Exception:
         pass

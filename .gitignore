@@ -12,6 +12,10 @@ logs/email/
 logs/linkedin/browser/
 logs/companies/
 logs/**/screenshot_msgs/
+logs/**/connect_requests/
+logs/**/reengage/
+logs/**/reengage_log.csv
+logs/**/reengage_previews.md
 logs/**/runs/
 logs/**/thread_checks/
 logs/**/profile_checks/

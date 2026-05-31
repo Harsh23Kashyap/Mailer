@@ -128,6 +128,26 @@ def _linkedin_outreach_start_page() -> int:
 
 LINKEDIN_OUTREACH_START_PAGE = _linkedin_outreach_start_page()
 
+
+def _linkedin_outreach_skip_names() -> list[str] | None:
+    raw = _env("LINKEDIN_OUTREACH_SKIP_NAMES")
+    if raw:
+        return [x.strip().lower() for x in raw.split(",") if x.strip()]
+    return None
+
+
+LINKEDIN_OUTREACH_SKIP_NAMES = _linkedin_outreach_skip_names()
+
+
+def _linkedin_outreach_recruiters_only() -> bool | None:
+    raw = _env("LINKEDIN_OUTREACH_RECRUITERS_ONLY")
+    if raw is None:
+        return None
+    return raw.strip().lower() in ("1", "true", "yes", "on")
+
+
+LINKEDIN_OUTREACH_RECRUITERS_ONLY = _linkedin_outreach_recruiters_only()
+
 # Files
 
 DATA_DIR = PROJECT_ROOT / "data"
