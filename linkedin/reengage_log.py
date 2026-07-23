@@ -106,6 +106,36 @@ def should_skip_from_reengage_log(
     return False, ""
 
 
+def enrich_conversations_thread_urls(conversations: list[dict]) -> list[dict]:
+    """Fill missing thread_url from prior log rows (any status) so opens skip inbox scroll."""
+    by_name: dict[str, str] = {}
+    by_profile: dict[str, str] = {}
+    for row in load_reengage_log():
+        url = (row.get("thread_url") or "").strip()
+        if not url or "/messaging/thread/" not in url:
+            continue
+        name_key = (row.get("name") or "").strip().lower()
+        prof = normalize_profile_url(row.get("profile_url", ""))
+        if name_key:
+            by_name[name_key] = url
+        if prof:
+            by_profile[prof] = url
+
+    filled = 0
+    for conv in conversations:
+        if (conv.get("thread_url") or "").strip():
+            continue
+        name_key = (conv.get("name") or "").strip().lower()
+        prof = normalize_profile_url(conv.get("profile_url", ""))
+        url = by_profile.get(prof) or by_name.get(name_key) or ""
+        if url:
+            conv["thread_url"] = url
+            filled += 1
+    if filled:
+        print(f"   Restored {filled} thread URLs from reengage_log.csv")
+    return conversations
+
+
 def append_reengage_log(
     *,
     name: str,

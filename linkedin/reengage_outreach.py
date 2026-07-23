@@ -16,6 +16,8 @@ from linkedin.inbox_crawler import (
     navigate_inbox,
     open_conversation,
     resolve_profile_url_from_thread,
+    return_to_thread_or_inbox,
+    save_thread_url_from_page,
 )
 from linkedin.message_composer import prepare_composer_for_send, send_message_in_composer
 from linkedin.openai_reengage import analyze_profile_for_reengage, draft_reengage_message
@@ -23,9 +25,15 @@ from linkedin.profile_vision import capture_profile_screenshot
 from linkedin.reengage_eligibility import (
     check_thread_eligibility,
     prefilter_inbox_row,
+    thread_has_message_composer,
     verify_first_degree_on_profile,
 )
-from linkedin.reengage_log import append_reengage_log, reengage_log_path
+from linkedin.reengage_dates import ghosted_cutoff_iso
+from linkedin.reengage_log import (
+    append_reengage_log,
+    enrich_conversations_thread_urls,
+    reengage_log_path,
+)
 from linkedin.reengage_templates import (
     TemplateRotator,
     classify_recipient_bucket,
@@ -117,29 +125,42 @@ def _resolve_headline_and_message(
     shot = None
     require_vision = bool(getattr(config, "REENGAGE_USE_PROFILE_VISION", True))
 
-    if profile_url and _goto_profile(page, profile_url):
-        ok_conn, conn_reason = verify_first_degree_on_profile(page)
-        if not ok_conn:
-            print(f"   Skip {name}: {conn_reason}")
-            return headline, "", "", ""
-        if use_profile_vision and p2.OPENAI_API_KEYS:
+    save_thread_url_from_page(page, conv)
+
+    can_message = thread_has_message_composer(page)
+    if not can_message and profile_url:
+        if _goto_profile(page, profile_url):
+            ok_conn, conn_reason = verify_first_degree_on_profile(page)
+            if not ok_conn:
+                print(f"   Skip {name}: {conn_reason}")
+                return_to_thread_or_inbox(page, conv)
+                return headline, "", "", ""
+            return_to_thread_or_inbox(page, conv)
+    elif not can_message:
+        print(f"   Skip {name}: No message composer (not connected?)")
+        return headline, "", "", ""
+
+    if use_profile_vision and p2.OPENAI_API_KEYS and profile_url:
+        if _goto_profile(page, profile_url):
             shot = capture_profile_screenshot(page, output_dir, name)
             if shot:
                 prof = analyze_profile_for_reengage(
                     shot, recipient_name=name, headline_hint=preview
                 )
-                if not prof.get("send", True):
-                    print(f"   Profile skip: {prof.get('skip_reason') or 'non-target'}")
-                    return prof.get("headline") or headline, "", "", ""
-                headline = prof.get("headline") or headline
-                if prof.get("who_summary"):
-                    print(f"   Profile: {prof.get('who_summary')[:80]}")
+                if prof.get("send", True):
+                    headline = prof.get("headline") or headline
+                    if prof.get("who_summary"):
+                        print(f"   Profile: {prof.get('who_summary')[:80]}")
+                else:
+                    print(
+                        f"   Profile hint non-target; drafting from thread anyway: "
+                        f"{prof.get('skip_reason') or 'non-target'}"
+                    )
             elif require_vision:
-                print(f"   Skip {name}: profile screenshot failed (vision required)")
-                return headline, "", "", ""
+                print(f"   Profile vision failed; using inbox preview for draft")
+        return_to_thread_or_inbox(page, conv)
     elif require_vision and not profile_url:
-        print(f"   Skip {name}: no profile URL for vision")
-        return headline, "", "", ""
+        print(f"   No profile URL; drafting from thread preview only")
 
     bucket = classify_recipient_bucket(headline, preview=preview)
     if bucket == "skip_non_target":
@@ -180,6 +201,36 @@ def _process_one(
     profile_url = conv.get("profile_url", "")
     thread_url = conv.get("thread_url", "")
 
+    try:
+        return _process_one_inner(
+            page,
+            conv,
+            output_dir=output_dir,
+            previews_path=previews_path,
+            do_send=do_send,
+            force_resend=force_resend,
+            use_profile_vision=use_profile_vision,
+            rotator=rotator,
+        )
+    finally:
+        return_to_thread_or_inbox(page, conv)
+
+
+def _process_one_inner(
+    page: Page,
+    conv: dict,
+    *,
+    output_dir: Path,
+    previews_path: Path,
+    do_send: bool,
+    force_resend: bool,
+    use_profile_vision: bool,
+    rotator: TemplateRotator,
+) -> tuple[str, int]:
+    name = (conv.get("name") or "").strip()
+    profile_url = conv.get("profile_url", "")
+    thread_url = conv.get("thread_url", "")
+
     ok_pre, pre_reason = prefilter_inbox_row(conv, force_resend=force_resend)
     if not ok_pre:
         print(f"   Skip {name}: {pre_reason}")
@@ -195,19 +246,6 @@ def _process_one(
         )
         return "skipped", 0
 
-    bucket_preview = classify_recipient_bucket("", preview=conv.get("preview", ""))
-    if bucket_preview == "skip_non_target":
-        reason = "Non-target title (preview)"
-        print(f"   Skip {name}: {reason}")
-        append_reengage_log(
-            name=name,
-            profile_url=profile_url,
-            send_status="skipped",
-            reason=reason,
-            thread_url=thread_url,
-        )
-        return "skipped", 0
-
     if not open_conversation(page, conv):
         reason = "Could not open thread"
         print(f"   Skip {name}: {reason}")
@@ -220,6 +258,8 @@ def _process_one(
         )
         _save_failure_screenshot(page, output_dir, name)
         return "failed", 0
+
+    thread_url = conv.get("thread_url", thread_url)
 
     eligible, elig_reason, _meta = check_thread_eligibility(
         page, name=name, output_dir=output_dir, conv=conv
@@ -239,7 +279,7 @@ def _process_one(
             status="skipped",
             reason=elig_reason,
             message="",
-            bucket=bucket_preview,
+            bucket="",
         )
         return "skipped", 0
 
@@ -351,6 +391,7 @@ def run(
     force_resend: bool,
     otp: str | None,
     use_profile_vision: bool | None,
+    start_from: int = 1,
 ) -> None:
     if do_send and dry_run:
         print("ERROR: Use either --send or --dry-run, not both.")
@@ -374,10 +415,18 @@ def run(
 
     print("LinkedIn ghosted re-engagement (inbox-only)")
     print(f"Mode: {'send' if do_send else 'dry-run'}")
-    print(f"Max sends: {max_per} | Min ghosted days: {getattr(config, 'REENGAGE_MIN_DAYS', 7)}")
+    min_ghost = int(getattr(config, "REENGAGE_MIN_DAYS", 7))
+    cutoff = ghosted_cutoff_iso(min_ghost)
+    print(f"Max sends: {max_per} | Min ghosted days: {min_ghost}")
+    print(
+        f"Ghosted rule: your last message on or before {cutoff}; "
+        "recipient never replied after it (OpenAI reads thread dates)"
+    )
     print(f"Cooldown: {getattr(config, 'REENGAGE_COOLDOWN_DAYS', 30)}d")
     print(f"Log: {reengage_log_path()}")
     print(f"Output: {output_dir}")
+
+    start_row = max(1, int(start_from or 1))
 
     sent = 0
     skipped = 0
@@ -393,19 +442,41 @@ def run(
             context.close()
             return
 
-        conversations = crawl_inbox(page, max_conversations=inbox_max)
+        conversations = crawl_inbox(
+            page,
+            max_conversations=inbox_max,
+            min_days=int(getattr(config, "REENGAGE_MIN_DAYS", 7)),
+        )
+        conversations = enrich_conversations_thread_urls(conversations)
         if not conversations:
             print("No inbox conversations found.")
             context.close()
             return
 
-        for i, conv in enumerate(conversations, 1):
+        total = len(conversations)
+        if start_row > total:
+            print(
+                f"ERROR: --start-from {start_row} but inbox scan has only {total} rows. "
+                f"Raise --inbox-limit to at least {start_row} and rerun."
+            )
+            context.close()
+            return
+
+        if start_row > 1:
+            skip_n = start_row - 1
+            print(
+                f"Start row: {start_row} of {total} "
+                f"(skipping first {skip_n} — no thread opens / OpenAI for those)"
+            )
+        to_process = conversations[start_row - 1 :]
+
+        for i, conv in enumerate(to_process, start_row):
             if do_send and sent >= max_per:
                 print(f"\nReached --max-sends={max_per}; stopping.")
                 break
 
             name = conv.get("name", "?")
-            print(f"\n[{i}/{len(conversations)}] {name}")
+            print(f"\n[{i}/{total}] {name}")
 
             status, inc = _process_one(
                 page,
@@ -465,7 +536,12 @@ def main() -> None:
         default=int(getattr(config, "REENGAGE_MAX_PER_SESSION", 100)),
         help="Max messages per session (default 100)",
     )
-    parser.add_argument("--min-days", type=int, default=None, help="Min days since last activity")
+    parser.add_argument(
+        "--min-days",
+        type=int,
+        default=None,
+        help="Min days since last activity (OpenAI reads thread dates; deep inbox scroll)",
+    )
     parser.add_argument(
         "--cooldown-days",
         type=int,
@@ -477,6 +553,13 @@ def main() -> None:
         type=int,
         default=None,
         help="Max inbox conversations to scan",
+    )
+    parser.add_argument(
+        "--start-from",
+        type=int,
+        default=1,
+        metavar="N",
+        help="1-based inbox row to start at (skip earlier rows to save OpenAI calls; e.g. 100)",
     )
     parser.add_argument(
         "--force-resend",
@@ -499,6 +582,7 @@ def main() -> None:
         force_resend=args.force_resend,
         otp=args.otp,
         use_profile_vision=None,
+        start_from=args.start_from,
     )
 
 

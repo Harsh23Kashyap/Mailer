@@ -38,6 +38,7 @@ LINKEDIN_COMMANDS: dict[str, LinkedInCommand] = {
             "python3 main.py linkedin reengage --dry-run --inbox-limit 200",
             "python3 main.py linkedin reengage --send --max-sends 100",
             "python3 main.py linkedin reengage --send --min-days 10 --cooldown-days 30",
+            "python3 main.py linkedin reengage --send --start-from 100 --inbox-limit 200",
             "python3 main.py linkedin reengage --send --force-resend   # ignore 30d log",
         ),
     ),
@@ -315,7 +316,7 @@ def main() -> None:
         return
 
     if argv[0] == "email":
-        if not argv[1:] or argv[1] in ("--help", "-h"):
+        if argv[1:] and argv[1] in ("--help", "-h"):
             _show_email_help()
             return
         _run_email(argv[1:])
@@ -333,7 +334,7 @@ def main() -> None:
 
     if args.command == "email":
         rest = list(getattr(args, "extra", [])) + unknown
-        if not rest or rest[0] in ("--help", "-h"):
+        if rest and rest[0] in ("--help", "-h"):
             _show_email_help()
             return
         _run_email(rest)

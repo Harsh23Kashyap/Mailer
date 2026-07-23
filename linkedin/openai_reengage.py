@@ -16,6 +16,7 @@ from linkedin.openai_vision import (
     _is_model_refusal,
 )
 from linkedin.prompt_style import LINKEDIN_DM_WRITING_RULES
+from linkedin.reengage_dates import ghosted_eligibility_context
 from linkedin.reengage_humanizer import humanize_reengage_message, sanitize_dashes
 from linkedin.reengage_templates import (
     BANNED_PHRASES,
@@ -67,31 +68,40 @@ def analyze_thread_for_reengage(
 
     client = OpenAI(api_key=p2.pick_openai_api_key())
     b64 = _encode_image(image_path)
-    today = datetime.now().strftime("%Y-%m-%d (%A)")
+    date_rule = ghosted_eligibility_context(min_days)
 
     system = (
-        "You analyze LinkedIn DM thread screenshots for a RE-ENGAGEMENT decision. "
-        "The logged-in user wants to send a fresh curious question (NOT a job pitch). "
+        "You analyze LinkedIn DM thread screenshots for a FOLLOW-UP when THEY GHOSTED YOU. "
+        "Ghosted = YOU sent the last message, THEY did not reply after it, last activity on/before cutoff. "
+        "'No reply since your message' means eligible=true, NOT a reason to skip. "
+        "IGNORE the inbox sidebar timestamp; read dates ON the messages in the thread. "
+        "The logged-in user will send a fresh curious question (NOT a job pitch). "
         "Return ONLY JSON: "
         '{"eligible":true|false,"reason":"short","last_outbound_days_ago":null|number,'
         '"last_message_from_me":true|false,"has_inbound_after_outbound":true|false,'
         '"skip_type":"none|active_recent|they_replied|declined|job_ask_recent|'
         'already_reengaged|ongoing_discussion|unclear",'
         '"confidence":"high|medium|low"}. '
-        f"Today is {today}. Minimum days since last activity: {min_days}. "
+        f"{date_rule} "
         "eligible=true ONLY when ALL hold: "
         "(1) Last visible message is from the logged-in user (right/You). "
-        f"(2) Last activity is at least {min_days} days ago. "
-        "(3) Recipient has NOT replied after that outbound message. "
+        "(2) That message's date is on or before the cutoff date above. "
+        "(3) Recipient has NOT replied after that outbound message (has_inbound_after_outbound=false). "
         "(4) No sign recipient declined or said not at company. "
-        "(5) User has NOT already sent a curious question-style re-engage "
-        "(random question, would love your perspective, curious to hear). "
-        "(6) User's recent messages do NOT ask for jobs/referrals/resume. "
-        "eligible=false for: active thread < min_days, they replied last, "
-        "ongoing back-and-forth, declined, recent job/referral ask from user."
+        "(5) User has NOT already sent a curious question-style re-engage. "
+        "(6) An OLD job/referral message from the user is OK if ghosted (no reply, on/before cutoff). "
+        "The new message will be curious, not job-seeking. "
+        f"Use skip_type job_ask_recent ONLY if the user's LAST outbound is job/referral "
+        f"and was sent within the last {min_days} days. "
+        "eligible=false if: they replied last, last activity is after the cutoff, "
+        "ongoing back-and-forth, declined, already re-engaged, or job ask within {min_days}d."
     )
 
-    user_text = f"Recipient: {recipient_name or 'unknown'}. Should we send a curious re-engage message?"
+    user_text = (
+        f"Recipient: {recipient_name or 'unknown'}. "
+        "Should we follow up? (eligible=true if they ghosted you: your last message, "
+        "no reply after it, dated on/before cutoff — even if that message mentioned jobs.)"
+    )
 
     models: list[str] = []
     for m in CONNECT_VISION_MODELS:
@@ -265,6 +275,67 @@ def draft_reengage_message(
         print(f"   Draft message OpenAI failed ({exc}); using template.")
     fallback = humanize_reengage_message(base, first_name=first_name, profile_context=ctx)
     return fallback if len(fallback) > 80 else base
+
+
+def analyze_thread_text_for_reengage(
+    thread_text: str,
+    *,
+    recipient_name: str,
+    min_days: int = 7,
+) -> dict[str, Any]:
+    """Text-only ghost/reply check when vision is unclear or unavailable."""
+    if not p2.OPENAI_API_KEYS:
+        raise RuntimeError("No OpenAI API keys for re-engage thread check.")
+
+    from openai import OpenAI
+
+    client = OpenAI(api_key=p2.pick_openai_api_key())
+    date_rule = ghosted_eligibility_context(min_days)
+    body = (thread_text or "").strip()
+    if len(body) > 14000:
+        body = body[-14000:]
+
+    system = (
+        "You analyze LinkedIn DM thread text for a FOLLOW-UP when THEY GHOSTED YOU. "
+        "Ghosted = user sent last, recipient did not reply after, on/before cutoff. "
+        "'No reply' means eligible=true. Read message order and any dates shown. "
+        "Return ONLY JSON with the same schema as thread screenshot analysis: "
+        '{"eligible":true|false,"reason":"short","last_outbound_days_ago":null|number,'
+        '"last_message_from_me":true|false,"has_inbound_after_outbound":true|false,'
+        '"skip_type":"none|active_recent|they_replied|declined|job_ask_recent|'
+        'already_reengaged|ongoing_discussion|unclear",'
+        '"confidence":"high|medium|low"}. '
+        f"{date_rule} "
+        "Apply the same eligible=true / eligible=false rules as thread screenshot analysis. "
+        "Old ghosted job/referral outreach (before cutoff, no reply) is eligible=true."
+    )
+
+    user_text = (
+        f"Recipient: {recipient_name or 'unknown'}.\n\n"
+        f"Thread text:\n{body}"
+    )
+
+    resp = client.chat.completions.create(
+        model=p2.OPENAI_MODEL,
+        messages=[
+            {"role": "system", "content": system},
+            {"role": "user", "content": user_text},
+        ],
+        temperature=0.15,
+        max_tokens=800,
+        response_format={"type": "json_object"},
+    )
+    raw = (resp.choices[0].message.content or "").strip()
+    data = _parse_json_object(raw)
+    return {
+        "eligible": bool(data.get("eligible")),
+        "reason": str(data.get("reason") or "").strip(),
+        "last_outbound_days_ago": data.get("last_outbound_days_ago"),
+        "last_message_from_me": bool(data.get("last_message_from_me")),
+        "has_inbound_after_outbound": bool(data.get("has_inbound_after_outbound")),
+        "skip_type": str(data.get("skip_type") or "none").strip().lower(),
+        "confidence": str(data.get("confidence") or "medium").strip().lower(),
+    }
 
 
 def analyze_profile_for_reengage(

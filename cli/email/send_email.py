@@ -1852,6 +1852,44 @@ def _click_compose_button(sb) -> bool:
     return False
 
 
+def _resolve_resume_attachment() -> Path | None:
+    """Local resume PDF to attach when RESUME_PATH exists."""
+    path = getattr(p2, "RESUME_PATH", None)
+    if not path:
+        return None
+    p = Path(path).expanduser()
+    if p.is_file():
+        return p.resolve()
+    return None
+
+
+def _attach_resume_to_compose(sb, resume_path: Path) -> bool:
+    """Attach resume PDF via Gmail compose file input."""
+    from selenium.webdriver.common.by import By
+
+    path_str = str(resume_path)
+    selectors = (
+        "input[type='file']",
+        "input[name='Filedata']",
+        "input[accept*='pdf']",
+    )
+    for sel in selectors:
+        try:
+            inputs = sb.driver.find_elements(By.CSS_SELECTOR, sel)
+            for inp in inputs:
+                try:
+                    inp.send_keys(path_str)
+                    time.sleep(_sf(1.2))
+                    print(f"   Attached resume: {resume_path.name}")
+                    return True
+                except Exception:
+                    continue
+        except Exception:
+            continue
+    print(f"   Could not attach resume (file input not found): {resume_path.name}")
+    return False
+
+
 def send_email_via_gmail_ui(
     sb, to_email: str, subject: str, body: str, cc_emails: list[str] | None = None
 ) -> bool:
@@ -1885,6 +1923,11 @@ def send_email_via_gmail_ui(
         time.sleep(delay)
 
         find_and_type_body_field(sb, body)
+
+        resume_path = _resolve_resume_attachment()
+        if resume_path:
+            time.sleep(_sf(0.5))
+            _attach_resume_to_compose(sb, resume_path)
 
         delay = _sf(random.uniform(p2.BEFORE_SEND_DELAY_MIN_SECONDS, p2.BEFORE_SEND_DELAY_MAX_SECONDS))
         print(f"   Waiting {delay:.1f}s before clicking Send (simulating review)...")

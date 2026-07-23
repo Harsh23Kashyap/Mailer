@@ -33,6 +33,12 @@ SENDER_EMAIL = _env("SENDER_EMAIL")
 PASSWORD_EMAIL = _env("PASSWORD_EMAIL")
 RESUME_LINK = _env("RESUME_LINK")
 RESUME_LINK_AIRBNB = _env("RESUME_LINK_AIRBNB")
+_resume_path_raw = _env("RESUME_PATH")
+RESUME_PATH = (
+    Path(_resume_path_raw).expanduser().resolve()
+    if _resume_path_raw
+    else (PROJECT_ROOT / "data" / "resumes" / "Harsh_Kashyap_v10.pdf")
+)
 
 # LinkedIn (for connection-request automation)
 LINKEDIN_EMAIL = _env("LINKEDIN_EMAIL")

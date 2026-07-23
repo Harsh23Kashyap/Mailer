@@ -6,6 +6,7 @@ from config.templates.databricks.templates import JOB_TEMPLATES_DATABRICKS
 from config.templates.stripe.templates import JOB_TEMPLATES_STRIPE
 from config.templates.adobe.templates import JOB_TEMPLATES_ADOBE
 from config.templates.google.templates import JOB_TEMPLATES_GOOGLE
+from config.templates.palantir.templates import JOB_TEMPLATES_PALANTIR
 from config.templates.linkedin import (
     OUTREACH_MSG_CONNECT,
     OUTREACH_MSG_FOLLOWUP_AFTER_ACCEPT,
@@ -24,6 +25,7 @@ __all__ = [
     "JOB_TEMPLATES_STRIPE",
     "JOB_TEMPLATES_ADOBE",
     "JOB_TEMPLATES_GOOGLE",
+    "JOB_TEMPLATES_PALANTIR",
     "OUTREACH_MSG_MAIN",
     "OUTREACH_MSG_CONNECT",
     "OUTREACH_MSG_FOLLOWUP_AFTER_ACCEPT",
