@@ -9,7 +9,8 @@ SLOW_FACTOR = 1
 
 # LOGIN UX
 AUTOMATIC_CONTINUE = True
-VERIFICATION_WAIT_SECONDS = 20  # Timer (seconds) before auto-continuing after 2FA/verification
+VERIFICATION_WAIT_SECONDS = 40  # Timer (seconds) before auto-continuing after a password / 2FA / OTP prompt
+QUICK_VERIFICATION_WAIT_SECONDS = 10  # Shorter timer when no password field appeared (Touch ID / saved session)
 
 # LINKEDIN CONNECTIONS (for --linkedin-connections)
 # Lists pair by index: position[i] + company[i] + pages[i].

@@ -597,6 +597,9 @@ def login_gmail(sb) -> bool:
         sb.type("input[name='Passwd']", p2.PASSWORD_EMAIL)
         sb.click("#passwordNext")
         print("Password submitted. If 2FA / Touch ID / OTP appears next, complete it in the browser.")
+        # Password flow: 40s wait covers password + 2FA + OTP
+        wait_sec = max(1, config.VERIFICATION_WAIT_SECONDS)
+        print(f"   Full verification window: {wait_sec} seconds")
     else:
         # No password field — could be Touch ID, saved-password, or already in
         # an active session. Check URL to confirm we're past auth.
@@ -607,9 +610,11 @@ def login_gmail(sb) -> bool:
         else:
             print("No password field appeared and not yet on Gmail. Could be a Touch ID / 2FA / saved-credential prompt.")
             print("If a Touch ID prompt is on screen, approve it now in the browser.")
+        # Touch ID / no-password flow: shorter wait, you're already past auth
+        wait_sec = max(1, getattr(config, "QUICK_VERIFICATION_WAIT_SECONDS", 10))
+        print(f"   Quick verification window: {wait_sec} seconds (no password field)")
 
     if config.AUTOMATIC_CONTINUE:
-        wait_sec = max(1, config.VERIFICATION_WAIT_SECONDS)
         print(f"Auto-continuing in {wait_sec} seconds...")
         for i in range(wait_sec, 0, -1):
             print(f"  Continuing in {i} seconds...", end="\r", flush=True)
@@ -1650,6 +1655,34 @@ def _paste_body_via_clipboard(sb, body: str, element) -> bool:
         return False
 
 
+def _clear_body_field(sb, element) -> None:
+    """Clear the body field: select all + delete.
+
+    Gmail's compose box pre-populates with the user's saved signature
+    ("Warmly, Harsh Kashyap," or similar). Without clearing first, any new
+    body content gets APPENDED to the signature. Cmd+A + Delete works
+    regardless of Gmail's compose mode (plain text or rich text).
+    """
+    from selenium.webdriver.common.keys import Keys
+    from selenium.webdriver.common.action_chains import ActionChains
+    import platform
+
+    try:
+        element.click()
+        time.sleep(_sf(0.2))
+    except Exception:
+        pass
+
+    mod_key = Keys.COMMAND if platform.system() == "Darwin" else Keys.CONTROL
+    try:
+        ActionChains(sb.driver).key_down(mod_key).send_keys('a').key_up(mod_key).perform()
+        time.sleep(_sf(0.1))
+        element.send_keys(Keys.DELETE)
+        time.sleep(_sf(0.15))
+    except Exception:
+        pass
+
+
 def find_and_type_body_field(sb, body: str) -> bool:
     from selenium.webdriver.common.keys import Keys
 
@@ -1711,6 +1744,14 @@ def find_and_type_body_field(sb, body: str) -> bool:
             print(f"    Filling body ({len(body)} chars): {body_preview}")
 
             element = sb.find_element(selector)
+
+            # Always clear the body first — Gmail's saved signature is
+            # auto-prepended to every new compose, and we don't want our
+            # body to be appended to "Warmly, Harsh Kashyap," etc.
+            print("    Clearing body (Cmd+A + Delete) to remove Gmail signature...")
+            _clear_body_field(sb, element)
+            time.sleep(_sf(0.1))
+
             methods = []
             if any(s[0] != "normal" for s in _parse_formatted_segments(body)):
                 methods.append(("formatted typing (bold/italic)", lambda: _type_formatted_body(sb, element, body)))

@@ -84,31 +84,34 @@ def _last_name(full_name: str) -> str:
     return tokens[-1] if tokens else full_name
 
 
+def _strip_md(s: str) -> str:
+    """Strip **bold** and *italic* markdown markers, leave the text.
+
+    Gmail plain-text compose does NOT render markdown — `**` and `*` show up
+    as literal asterisks in the email. We keep the markers in the YAML source
+    for human readability, but strip them in the rendered output for a clean
+    send. Cmd+B / Cmd+I shortcut application is unreliable across Gmail's
+    compose modes, so plain text is the safest bet.
+    """
+    # Collapse **bold** and __underline__ to their inner text
+    s = re.sub(r'\*\*([^*]+)\*\*', r'\1', s)
+    s = re.sub(r'__([^_]+)__', r'\1', s)
+    # Remove remaining single *italic* markers
+    s = re.sub(r'\*([^*\n]+)\*', r'\1', s)
+    s = s.replace('**', '').replace('__', '')
+    return s
+
+
 def is_v2(p: dict) -> bool:
     """v2 schema = per-prof customized with intro + alignment_template."""
     return bool(p.get('intro')) and bool(p.get('alignment_template'))
 
 
-def _render_v2(p: dict, common: dict) -> str:
-    """Render the v2 layout (used by UT_Austin.yaml).
+def _render_v2(p: dict, common: dict) -> tuple[str, str]:
+    """Render the v2 layout (used by UT_Austin.yaml). Returns (subject, body).
 
-    Layout:
-        **Subject:** {subject}
-        Dear Professor **{Last_name}**,
-        {hope_line}                        # **bold**
-        {background}                       # Harsh intro (Amazon/Apple/Thapar)
-        {intro}                            # per-prof research paragraph
-        - {bullet 1}                       # *italic* for institutions
-        - {bullet 2}
-        - {bullet 3}
-        {closing}                          # "Given the overlap..."
-        {resume_prompt}                    # "I have attached my resume..."
-        {thank_you}                        # **bold**
-        {sign_off}                         # **bold**
-        {signature}                        # 6-line block
-
-    Formatting fidelity: the subject prefix and prof name in the greeting
-    both get **bold** markers so the rendered email matches the doc format.
+    Body contains ONLY the body — the subject is returned separately so the
+    caller can place it in Gmail's Subject field, NOT in the body.
     """
     name = p['name']
     last = _last_name(name)
@@ -123,8 +126,6 @@ def _render_v2(p: dict, common: dict) -> str:
         bullets = common.get('bullets_by_template', {}).get(tpl, [])
 
     parts = [
-        f"**Subject:** {p['subject']}",
-        "",
         greeting,
         "",
         common['hope_line'].strip(),
@@ -146,33 +147,18 @@ def _render_v2(p: dict, common: dict) -> str:
     parts.append(common['sign_off'].strip())
     parts.append("")
     parts.append(common['signature'].strip())
-    return "\n".join(parts)
+
+    subject = _strip_md(p['subject']).strip()
+    body = _strip_md("\n".join(parts))
+    return subject, body
 
 
-def _render_v1(p: dict, common: dict) -> str:
-    """Render the v1 layout (used by MIT/Stanford/CMU/etc.).
-
-    Layout:
-        Subject: {subject}
-        Dear Professor {Last_name},
-        {education}
-        {experience}
-        {reason_for_ms}
-        {N} things stand out about your work, and why I think I'd fit:
-        * {their_work_1}
-          My fit: {my_fit_1}
-        * {their_work_2}
-          My fit: {my_fit_2}
-        * {their_work_3}
-          My fit: {my_fit_3}
-        {goals}
-        {ask}
-        {signature}
-    """
+def _render_v1(p: dict, common: dict) -> tuple[str, str]:
+    """Render the v1 layout (used by MIT/Stanford/CMU/etc.). Returns (subject, body)."""
     name = p['name']
     last = _last_name(name)
     greeting = common['salutation'].format(last_name=last)
-    parts = [f"Subject: {p['subject']}", "", greeting, ""]
+    parts = [greeting, ""]
     for blk in ('education', 'experience', 'reason_for_ms'):
         parts.append(common[blk].strip())
         parts.append("")
@@ -187,11 +173,14 @@ def _render_v1(p: dict, common: dict) -> str:
     parts.append(common['ask'].strip())
     parts.append("")
     parts.append(common['signature'].strip())
-    return "\n".join(parts)
+
+    subject = _strip_md(p['subject']).strip()
+    body = _strip_md("\n".join(parts))
+    return subject, body
 
 
-def render_email(p: dict, common: dict) -> str:
-    """Dispatch to v1 or v2 render based on prof schema."""
+def render_email(p: dict, common: dict) -> tuple[str, str]:
+    """Dispatch to v1 or v2 render based on prof schema. Returns (subject, body)."""
     if is_v2(p):
         return _render_v2(p, common)
     return _render_v1(p, common)
@@ -227,7 +216,7 @@ def preview(yaml_path: Path, profs: list, common: dict) -> None:
     print(f"Schema: {schema}")
     print(f"{'='*80}\n")
     for i, p in enumerate(profs, 1):
-        body = render_email(p, common)
+        subject, body = render_email(p, common)
         v2_tag = " [v2]" if is_v2(p) else " [v1]"
         align = f" | alignment: {p['alignment_template']}" if p.get('alignment_template') else ""
         print(f"\n--- [{i}/{len(profs)}] #{p['rank']} {p['name']}  ({p.get('title', '')}){v2_tag} ---")
@@ -239,8 +228,8 @@ def preview(yaml_path: Path, profs: list, common: dict) -> None:
             for n in p['notes']:
                 print(f"    - {n}")
         print()
-        print(body)
-        print()
+        print(f"--- SUBJECT ---\n{subject}\n")
+        print(f"--- BODY ---\n{body}\n")
 
 
 # -----------------------------------------------------------
@@ -303,8 +292,7 @@ def send(yaml_path: Path, profs: list, common: dict, args: argparse.Namespace) -
         for i, p in enumerate(to_send):
             email = p.get('email')
             name = p.get('name', 'Unknown')
-            subject = p['subject']
-            body = render_email(p, common)
+            subject, body = render_email(p, common)
 
             print(f"\n[{i+1}/{len(to_send)}] Sending to {name} <{email}>")
             print(f"  Subject: {subject[:80]}{'...' if len(subject) > 80 else ''}")
