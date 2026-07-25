@@ -25,6 +25,7 @@ logs/**/linkedin_outreach_log.csv
 # Local recipient data (optional — remove line if you want to commit CSVs)
 data/job_applications.csv
 data/jobs.csv
+data/already_messaged.csv
 
 # IDE / local agent
 .vscode/
