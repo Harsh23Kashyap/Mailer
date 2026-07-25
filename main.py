@@ -197,6 +197,30 @@ def _run_email(argv: list[str]) -> None:
     runpy.run_path(str(ROOT / "cli/email/send_email.py"), run_name="__main__")
 
 
+def _run_professor(argv: list[str]) -> None:
+    from bootstrap_runtime import ensure_runtime_deps
+
+    ensure_runtime_deps()
+    sys.argv = ["send_professor", *argv]
+    runpy.run_path(str(ROOT / "cli/email/send_professor.py"), run_name="__main__")
+
+
+def _show_professor_help() -> None:
+    print("professor — Gmail UI: send personalized professor outreach from a YAML\n")
+    print("YAML schema: outreach/SCHEMA.md")
+    print("One YAML per school, e.g. outreach/professors/MIT.yaml\n")
+    print("Examples:")
+    print("  python3 main.py professor --yaml outreach/professors/MIT.yaml --preview --rows 2")
+    print("  python3 main.py professor --yaml outreach/professors/Stanford.yaml --tier 1")
+    print("  python3 main.py professor --yaml outreach/professors/MIT.yaml --prof 'Tim Kraska'")
+    print("  python3 main.py professor --yaml outreach/professors/MIT.yaml --rows 4")
+    print("  python3 main.py professor --yaml outreach/professors/MIT.yaml --dry-run")
+    print("  python3 main.py professor --yaml outreach/professors/MIT.yaml --force")
+    print("\nAll flags")
+    print("--------")
+    _run_professor(["--help"])
+
+
 def _run_linkedin(command: str, argv: list[str]) -> None:
     from bootstrap_runtime import ensure_runtime_deps
     import importlib
@@ -228,7 +252,7 @@ def build_parser() -> argparse.ArgumentParser:
     sub = parser.add_subparsers(
         dest="command",
         title="commands",
-        metavar="{email,linkedin}",
+        metavar="{email,professor,linkedin}",
         required=False,
     )
 
@@ -236,6 +260,15 @@ def build_parser() -> argparse.ArgumentParser:
         "email",
         help="Gmail applications + legacy Selenium LinkedIn flags",
         description="Send from data/job_applications.csv. Use --preview before sending.",
+        formatter_class=MailerHelpFormatter,
+    ).add_argument("extra", nargs=argparse.REMAINDER, help=argparse.SUPPRESS)
+
+    sub.add_parser(
+        "professor",
+        help="Gmail UI: send personalized professor outreach from a YAML",
+        description="Reads outreach/professors/<school>.yaml, renders the 8-section email per prof, "
+                    "and sends via the same Gmail-UI automation as `email`. Use --preview first. "
+                    "Reuses cli.email.send_email.{login_gmail, open_gmail_inbox, send_email_via_gmail_ui}.",
         formatter_class=MailerHelpFormatter,
     ).add_argument("extra", nargs=argparse.REMAINDER, help=argparse.SUPPRESS)
 
@@ -276,6 +309,21 @@ def _show_email_help() -> None:
     _run_email(["--help"])
 
 
+def _show_professor_help_inline() -> None:
+    """Called when user runs `python3 main.py professor` with no args."""
+    print("professor — Gmail UI: send personalized professor outreach from a YAML\n")
+    print("YAML schema: outreach/SCHEMA.md")
+    print("One YAML per school, e.g. outreach/professors/MIT.yaml\n")
+    print("Examples:")
+    print("  python3 main.py professor --yaml outreach/professors/MIT.yaml --preview --rows 2")
+    print("  python3 main.py professor --yaml outreach/professors/Stanford.yaml --tier 1")
+    print("  python3 main.py professor --yaml outreach/professors/MIT.yaml --prof 'Tim Kraska'")
+    print("  python3 main.py professor --yaml outreach/professors/MIT.yaml --rows 4")
+    print("  python3 main.py professor --yaml outreach/professors/MIT.yaml --dry-run")
+    print()
+    print("Run with --help to see all flags.")
+
+
 def _show_linkedin_help() -> None:
     build_parser()._linkedin_parser.print_help()  # type: ignore[attr-defined]
     _print_linkedin_overview()
@@ -298,6 +346,9 @@ def main() -> None:
             return
         if len(raw) >= 2 and raw[1] == "email":
             _show_email_help()
+            return
+        if len(raw) >= 2 and raw[1] == "professor":
+            _show_professor_help()
             return
         if len(raw) >= 2 and raw[1] == "linkedin":
             _show_linkedin_help()
@@ -322,6 +373,16 @@ def main() -> None:
         _run_email(argv[1:])
         return
 
+    if argv[0] == "professor":
+        if not argv[1:]:
+            _show_professor_help_inline()
+            return
+        if argv[1] in ("--help", "-h"):
+            _show_professor_help()
+            return
+        _run_professor(argv[1:])
+        return
+
     if argv[0] in ("--help", "-h"):
         _show_root_help()
         sys.exit(0)
@@ -338,6 +399,17 @@ def main() -> None:
             _show_email_help()
             return
         _run_email(rest)
+        return
+
+    if args.command == "professor":
+        rest = list(getattr(args, "extra", [])) + unknown
+        if not rest:
+            _show_professor_help_inline()
+            return
+        if rest[0] in ("--help", "-h"):
+            _show_professor_help()
+            return
+        _run_professor(rest)
         return
 
     if args.command == "linkedin":
