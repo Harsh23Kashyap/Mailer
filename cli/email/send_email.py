@@ -579,11 +579,34 @@ def login_gmail(sb) -> bool:
     sb.click("#identifierNext")
     time.sleep(_sf(3))
 
-    sb.wait_for_element("input[name='Passwd']", timeout=20)
-    sb.type("input[name='Passwd']", p2.PASSWORD_EMAIL)
-    sb.click("#passwordNext")
+    # After email-Next, the flow can be one of:
+    #   (a) Password input appears — type password and click Next
+    #   (b) Touch ID / saved-password auto-auth — skip directly to inbox
+    #   (c) 2FA challenge — pause for human, then continue
+    # We poll for (a) up to 20s; if it never appears, check if (b) already
+    # landed us on mail.google.com. If still not, treat as (c) and let the
+    # 40s verification timer cover it.
+    pw_present = False
+    try:
+        sb.wait_for_element("input[name='Passwd']", timeout=20)
+        pw_present = True
+    except Exception:
+        pw_present = False
 
-    print("If prompted for OTP or verification, complete it now in the browser.")
+    if pw_present:
+        sb.type("input[name='Passwd']", p2.PASSWORD_EMAIL)
+        sb.click("#passwordNext")
+        print("Password submitted. If 2FA / Touch ID / OTP appears next, complete it in the browser.")
+    else:
+        # No password field — could be Touch ID, saved-password, or already in
+        # an active session. Check URL to confirm we're past auth.
+        time.sleep(_sf(2))
+        current_url_after_email = sb.get_current_url()
+        if "mail.google.com" in current_url_after_email or "myaccount.google.com" in current_url_after_email:
+            print("No password field appeared — looks like you're already logged in (Touch ID / saved session).")
+        else:
+            print("No password field appeared and not yet on Gmail. Could be a Touch ID / 2FA / saved-credential prompt.")
+            print("If a Touch ID prompt is on screen, approve it now in the browser.")
 
     if config.AUTOMATIC_CONTINUE:
         wait_sec = max(1, config.VERIFICATION_WAIT_SECONDS)
@@ -599,7 +622,7 @@ def login_gmail(sb) -> bool:
     current_url = sb.get_current_url()
     title = sb.get_page_title()
 
-    if "myaccount.google.com" in current_url or "Gmail" in title:
+    if "myaccount.google.com" in current_url or "Gmail" in title or "mail.google.com" in current_url:
         print("Login likely successful.")
         return True
 
