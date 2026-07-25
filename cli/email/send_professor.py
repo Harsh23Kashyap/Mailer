@@ -93,8 +93,8 @@ def _render_v2(p: dict, common: dict) -> str:
     """Render the v2 layout (used by UT_Austin.yaml).
 
     Layout:
-        Subject: {subject}
-        Dear Professor {Last_name},
+        **Subject:** {subject}
+        Dear Professor **{Last_name}**,
         {hope_line}                        # **bold**
         {background}                       # Harsh intro (Amazon/Apple/Thapar)
         {intro}                            # per-prof research paragraph
@@ -106,10 +106,15 @@ def _render_v2(p: dict, common: dict) -> str:
         {thank_you}                        # **bold**
         {sign_off}                         # **bold**
         {signature}                        # 6-line block
+
+    Formatting fidelity: the subject prefix and prof name in the greeting
+    both get **bold** markers so the rendered email matches the doc format.
     """
     name = p['name']
     last = _last_name(name)
     greeting = common['salutation'].format(last_name=last)
+    # Bold the prof's surname in the greeting to match the doc
+    greeting = greeting.replace(last, f"**{last}**", 1)
 
     # Pick bullets: prefer per-prof `bullets`, else look up by alignment_template
     bullets = p.get('bullets')
@@ -118,7 +123,7 @@ def _render_v2(p: dict, common: dict) -> str:
         bullets = common.get('bullets_by_template', {}).get(tpl, [])
 
     parts = [
-        f"Subject: {p['subject']}",
+        f"**Subject:** {p['subject']}",
         "",
         greeting,
         "",
