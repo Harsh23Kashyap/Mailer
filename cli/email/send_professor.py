@@ -174,6 +174,22 @@ def _render_v1(p: dict, common: dict) -> tuple[str, str]:
     v1 doesn't use markdown in the YAML source, so this is mostly a passthrough,
     but the same subject-stripped / body-kept structure is preserved.
     """
+    # Safety check: v1 requires legacy common fields (education, experience,
+    # reason_for_ms, fit_pairs, goals, ask). If a v2-only YAML (e.g. CMU)
+    # accidentally routes a prof here (e.g. because the parser missed the
+    # intro/alignment_template), bail out clearly so the user sees what
+    # went wrong rather than a generic KeyError.
+    required = ('education', 'experience', 'reason_for_ms', 'fit_pairs', 'goals', 'ask')
+    missing = [k for k in required if k not in common]
+    if missing or 'fit_pairs' not in p:
+        raise ValueError(
+            f"Cannot render v1 for prof {p.get('name', '?')!r} "
+            f"(id={p.get('id', '?')}): common block missing {missing!r} "
+            f"or prof missing 'fit_pairs'. This usually means the YAML "
+            f"is a v2 schema but the prof lacks the required v2 fields "
+            f"('intro' + 'alignment_template'). Re-run the YAML generator "
+            f"or set --include-missing=false to skip."
+        )
     name = p['name']
     last = _last_name(name)
     greeting = common['salutation'].format(last_name=last)
