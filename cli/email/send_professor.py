@@ -422,10 +422,10 @@ def _reset_messaged() -> None:
 def send(yaml_path: Path, profs: list, common: dict, args: argparse.Namespace) -> None:
     from seleniumbase import SB
 
-    # Filter out already-sent unless --force
-    sent = set() if args.force else _read_sent_log()
-    to_send = [p for p in profs if p.get('email') not in sent]
-    skipped = [p for p in profs if p.get('email') in sent]
+    # Filter out already-messaged (in data/already_messaged.csv) unless --force
+    sent = set() if args.force else _read_messaged_csv()
+    to_send = [p for p in profs if (p.get('email') or '').lower() not in sent]
+    skipped = [p for p in profs if (p.get('email') or '').lower() in sent]
 
     print(f"\nYAML: {yaml_path}")
     print(f"Total profs matching filter: {len(profs)}")
@@ -480,7 +480,7 @@ def send(yaml_path: Path, profs: list, common: dict, args: argparse.Namespace) -
 
     print(f"\n{'='*60}")
     print(f"DONE. Sent: {sent_count}, Failed: {failed_count}, Skipped: {len(skipped)}")
-    print(f"Sent log: {SENT_LOG}")
+    print(f"Tracking: {ALREADY_MESSAGED_CSV}")
     print(f"{'='*60}\n")
 
 
