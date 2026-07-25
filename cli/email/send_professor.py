@@ -113,12 +113,13 @@ def _render_v2(p: dict, common: dict) -> tuple[str, str]:
     The body KEEPS its **bold** / *italic* / __underline__ markers so the
     renderer can apply real formatting via keyboard shortcuts in Gmail's
     rich-text compose mode.
+
+    Note: the prof's surname is NOT bolded in the greeting — bolding the
+    name looks like an AI tell. The salutation is just "Dear Professor X,".
     """
     name = p['name']
     last = _last_name(name)
     greeting = common['salutation'].format(last_name=last)
-    # Bold the prof's surname in the greeting to match the doc
-    greeting = greeting.replace(last, f"**{last}**", 1)
 
     # Pick bullets: prefer per-prof `bullets`, else look up by alignment_template
     bullets = p.get('bullets')
