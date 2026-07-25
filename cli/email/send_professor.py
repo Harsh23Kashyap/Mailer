@@ -85,13 +85,12 @@ def _last_name(full_name: str) -> str:
 
 
 def _strip_md(s: str) -> str:
-    """Strip **bold** and *italic* markdown markers, leave the text.
+    """Strip **bold**, *italic*, __underline__ markdown markers, leave the text.
 
-    Gmail plain-text compose does NOT render markdown — `**` and `*` show up
-    as literal asterisks in the email. We keep the markers in the YAML source
-    for human readability, but strip them in the rendered output for a clean
-    send. Cmd+B / Cmd+I shortcut application is unreliable across Gmail's
-    compose modes, so plain text is the safest bet.
+    Used only for the Subject field (which is plain text in Gmail and CANNOT
+    render formatting — the asterisks would show as literal text). For the
+    body, we keep the markers so the formatted-typing path can apply real
+    bold/italic/underline via Cmd+B / Cmd+I / Cmd+U keyboard shortcuts.
     """
     # Collapse **bold** and __underline__ to their inner text
     s = re.sub(r'\*\*([^*]+)\*\*', r'\1', s)
@@ -110,8 +109,10 @@ def is_v2(p: dict) -> bool:
 def _render_v2(p: dict, common: dict) -> tuple[str, str]:
     """Render the v2 layout (used by UT_Austin.yaml). Returns (subject, body).
 
-    Body contains ONLY the body — the subject is returned separately so the
-    caller can place it in Gmail's Subject field, NOT in the body.
+    The subject is stripped of markdown (Gmail's Subject field is plain text).
+    The body KEEPS its **bold** / *italic* / __underline__ markers so the
+    renderer can apply real formatting via keyboard shortcuts in Gmail's
+    rich-text compose mode.
     """
     name = p['name']
     last = _last_name(name)
@@ -149,12 +150,16 @@ def _render_v2(p: dict, common: dict) -> tuple[str, str]:
     parts.append(common['signature'].strip())
 
     subject = _strip_md(p['subject']).strip()
-    body = _strip_md("\n".join(parts))
+    body = "\n".join(parts)  # keep **bold** / *italic* / __underline__ for the body
     return subject, body
 
 
 def _render_v1(p: dict, common: dict) -> tuple[str, str]:
-    """Render the v1 layout (used by MIT/Stanford/CMU/etc.). Returns (subject, body)."""
+    """Render the v1 layout (used by MIT/Stanford/CMU/etc.). Returns (subject, body).
+
+    v1 doesn't use markdown in the YAML source, so this is mostly a passthrough,
+    but the same subject-stripped / body-kept structure is preserved.
+    """
     name = p['name']
     last = _last_name(name)
     greeting = common['salutation'].format(last_name=last)
@@ -175,7 +180,7 @@ def _render_v1(p: dict, common: dict) -> tuple[str, str]:
     parts.append(common['signature'].strip())
 
     subject = _strip_md(p['subject']).strip()
-    body = _strip_md("\n".join(parts))
+    body = "\n".join(parts)
     return subject, body
 
 

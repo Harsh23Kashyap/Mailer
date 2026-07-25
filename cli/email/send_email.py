@@ -1530,12 +1530,20 @@ def find_and_type_subject_field(sb, subject: str) -> bool:
 
 
 def _parse_formatted_segments(body: str) -> list[tuple[str, str]]:
-    """Parse body into (format, text) segments. **bold**, __underline__, __**bold+underline**__, _italic_."""
+    """Parse body into (format, text) segments.
+
+    Supported markers (order matters — most-specific first):
+      __**x**__  bold + underline
+      **x**      bold
+      __x__      underline
+      *x*        italic (single asterisk, e.g. *Paper Title*)
+      _x_        italic (single underscore, legacy)
+    """
     import re
     segments = []
     pos = 0
-    # Match __**x**__ first (bold+underline), then **x**, __x__, _x_
-    pattern = r"__\*\*(.+?)\*\*__|\*\*(.+?)\*\*|__(.+?)__|_(.+?)_"
+    # Match __**x**__ first (bold+underline), then **x**, __x__, *x*, _x_
+    pattern = r"__\*\*(.+?)\*\*__|\*\*(.+?)\*\*|__(.+?)__|\*([^*\n]+?)\*|_(.+?)_"
     for m in re.finditer(pattern, body):
         if m.start() > pos:
             segments.append(("normal", body[pos : m.start()]))
@@ -1545,8 +1553,10 @@ def _parse_formatted_segments(body: str) -> list[tuple[str, str]]:
             segments.append(("bold", m.group(2)))
         elif m.group(3) is not None:
             segments.append(("underline", m.group(3)))
-        else:
+        elif m.group(4) is not None:
             segments.append(("italic", m.group(4)))
+        else:
+            segments.append(("italic", m.group(5)))
         pos = m.end()
     if pos < len(body):
         segments.append(("normal", body[pos:]))
@@ -1573,8 +1583,14 @@ def _type_formatted_body(sb, element, body: str) -> bool:
         time.sleep(_sf(0.05))
 
     try:
-        element.click()
-        time.sleep(_sf(0.2))
+        # Use JS focus + Home key to put cursor at position 0 of the empty body.
+        # Click alone sometimes leaves the cursor at the end of the (now-cleared)
+        # line, which would prepend new text to old whitespace.
+        sb.execute_script("arguments[0].focus();", element)
+        time.sleep(_sf(0.1))
+        from selenium.webdriver.common.action_chains import ActionChains
+        ActionChains(sb.driver).key_down(mod_key).send_keys(Keys.HOME).key_up(mod_key).perform()
+        time.sleep(_sf(0.1))
         for fmt, text in segments:
             if fmt == "bold":
                 send_fmt("b")
