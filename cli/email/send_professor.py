@@ -249,15 +249,22 @@ def preview(yaml_path: Path, profs: list, common: dict, args: argparse.Namespace
     schema = "v2 (per-prof customised, **bold** + *italic* + bullets)" if any(is_v2(p) for p in profs) else "v1 (3 fit_pairs)"
     print(f"Schema: {schema}")
 
-    # Apply messaged filter (unless --force) so dry-run shows who'd actually be sent
+    # Categorise profs by what filter will remove them
     messaged = set() if (args and args.force) else _read_messaged_csv()
-    will_send = [p for p in profs if p.get('email', '').lower() not in messaged]
-    will_skip = [p for p in profs if p.get('email', '').lower() in messaged]
+    tbd = [p for p in profs if p.get('email') in (None, '', 'TBD', 'UNKNOWN') and not (args and args.include_missing)]
+    in_csv = [p for p in profs if p.get('email', '').lower() in messaged and not (args and args.force)]
+    eligible = [p for p in profs if p.get('email', '').lower() not in messaged
+                and p.get('email') not in (None, '', 'TBD', 'UNKNOWN')]
 
-    print(f"Total matching filter: {len(profs)}")
-    if will_skip and not (args and args.force):
-        print(f"Already in already_messaged.csv (will be skipped): {len(will_skip)}")
-        print(f"Would actually send: {len(will_send)}")
+    print(f"Total in YAML: {len(profs)}")
+    if tbd:
+        print(f"  {len(tbd)} filtered (missing email: TBD/UNKNOWN) — won't be sent:")
+        for p in tbd:
+            print(f"    #{p['rank']:>2}  {p['name']:<28}  email={p.get('email') or '(empty)'}")
+    if in_csv and not (args and args.force):
+        print(f"  {len(in_csv)} filtered (already in already_messaged.csv) — won't be sent")
+    if not (args and args.force):
+        print(f"Would actually send: {len(eligible)}")
     else:
         print(f"Showing: {len(profs)} prof(s) — nothing will be sent")
     print(f"{'='*80}\n")
