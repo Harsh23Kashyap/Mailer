@@ -10,7 +10,20 @@ Run (from the Mailer/ directory):
   python3 main.py professor --yaml /path/to/MIT.yaml --tier 1
   python3 main.py professor --yaml /path/to/MIT.yaml --prof "Tim Kraska"
 
-YAML schema is documented in outreach/SCHEMA.md.
+YAML schema is documented in outreach/SCHEMA.md (two versions: v1 and v2).
+
+The v2 schema (used by UT_Austin.yaml) is per-prof customized:
+  - subject: full subject line, often wrapped in *...* for italic emphasis
+  - intro: 1-2 sentence research paragraph (per prof) with **bold** paper names
+  - bullets: 3 alignment bullets, picked from common.bullets_by_template[template]
+  - alignment_template: one of {genai_llms, systems_distributed, databases,
+                                networking, ml_systems, se_pl, computer_vision,
+                                security}
+
+The v1 schema (used by 35 other schools) is the original 3-fit-pair layout.
+
+v2 mode triggers when a prof has BOTH `intro` and `alignment_template` set.
+Otherwise the renderer falls back to v1.
 
 Data: outreach/professors/<school>.yaml  |  Settings: config/settings.py
 Reuses: cli.email.send_email.{login_gmail, open_gmail_inbox,
@@ -54,17 +67,105 @@ def load_yaml(path: Path) -> dict:
 
 
 # -----------------------------------------------------------
-# Email rendering (mirrors MIT.preview.txt logic)
+# Email rendering
 # -----------------------------------------------------------
 def _n_word(n: int) -> str:
     return {2: 'Two', 3: 'Three', 4: 'Four'}.get(n, str(n))
 
 
-def render_email(p: dict, common: dict) -> str:
-    """Render the full email body (subject + greeting + content + signature)."""
+def _last_name(full_name: str) -> str:
+    """Extract surname for the salutation. Handles 'Krähenbühl', 'van der Maaten' etc.
+
+    Strategy: take the last whitespace-separated token, unless it looks like a
+    lowercase particle (e.g. 'van', 'der', 'de', 'la'). For the names in the
+    UT Austin doc, simple last-token works (Klivans, Grauman, Krähenbühl, etc.)
+    """
+    tokens = full_name.split()
+    return tokens[-1] if tokens else full_name
+
+
+def is_v2(p: dict) -> bool:
+    """v2 schema = per-prof customized with intro + alignment_template."""
+    return bool(p.get('intro')) and bool(p.get('alignment_template'))
+
+
+def _render_v2(p: dict, common: dict) -> str:
+    """Render the v2 layout (used by UT_Austin.yaml).
+
+    Layout:
+        Subject: {subject}
+        Dear Professor {Last_name},
+        {hope_line}                        # **bold**
+        {background}                       # Harsh intro (Amazon/Apple/Thapar)
+        {intro}                            # per-prof research paragraph
+        - {bullet 1}                       # *italic* for institutions
+        - {bullet 2}
+        - {bullet 3}
+        {closing}                          # "Given the overlap..."
+        {resume_prompt}                    # "I have attached my resume..."
+        {thank_you}                        # **bold**
+        {sign_off}                         # **bold**
+        {signature}                        # 6-line block
+    """
     name = p['name']
-    # Get last name for salutation
-    last = name.split()[-1]
+    last = _last_name(name)
+    greeting = common['salutation'].format(last_name=last)
+
+    # Pick bullets: prefer per-prof `bullets`, else look up by alignment_template
+    bullets = p.get('bullets')
+    if not bullets:
+        tpl = p['alignment_template']
+        bullets = common.get('bullets_by_template', {}).get(tpl, [])
+
+    parts = [
+        f"Subject: {p['subject']}",
+        "",
+        greeting,
+        "",
+        common['hope_line'].strip(),
+        "",
+        common['background'].strip(),
+        "",
+        p['intro'].strip(),
+        "",
+    ]
+    for b in bullets:
+        parts.append(f"- {b}")
+    parts.append("")
+    parts.append(common['closing'].strip())
+    parts.append("")
+    parts.append(common['resume_prompt'].strip())
+    parts.append("")
+    parts.append(common['thank_you'].strip())
+    parts.append("")
+    parts.append(common['sign_off'].strip())
+    parts.append("")
+    parts.append(common['signature'].strip())
+    return "\n".join(parts)
+
+
+def _render_v1(p: dict, common: dict) -> str:
+    """Render the v1 layout (used by MIT/Stanford/CMU/etc.).
+
+    Layout:
+        Subject: {subject}
+        Dear Professor {Last_name},
+        {education}
+        {experience}
+        {reason_for_ms}
+        {N} things stand out about your work, and why I think I'd fit:
+        * {their_work_1}
+          My fit: {my_fit_1}
+        * {their_work_2}
+          My fit: {my_fit_2}
+        * {their_work_3}
+          My fit: {my_fit_3}
+        {goals}
+        {ask}
+        {signature}
+    """
+    name = p['name']
+    last = _last_name(name)
     greeting = common['salutation'].format(last_name=last)
     parts = [f"Subject: {p['subject']}", "", greeting, ""]
     for blk in ('education', 'experience', 'reason_for_ms'):
@@ -82,6 +183,13 @@ def render_email(p: dict, common: dict) -> str:
     parts.append("")
     parts.append(common['signature'].strip())
     return "\n".join(parts)
+
+
+def render_email(p: dict, common: dict) -> str:
+    """Dispatch to v1 or v2 render based on prof schema."""
+    if is_v2(p):
+        return _render_v2(p, common)
+    return _render_v1(p, common)
 
 
 # -----------------------------------------------------------
@@ -110,13 +218,17 @@ def preview(yaml_path: Path, profs: list, common: dict) -> None:
     print(f"\n{'='*80}")
     print(f"PREVIEW: {yaml_path}")
     print(f"Showing {len(profs)} prof(s) — nothing will be sent")
+    schema = "v2 (per-prof customised, **bold** + *italic* + bullets)" if any(is_v2(p) for p in profs) else "v1 (3 fit_pairs)"
+    print(f"Schema: {schema}")
     print(f"{'='*80}\n")
     for i, p in enumerate(profs, 1):
         body = render_email(p, common)
-        print(f"\n--- [{i}/{len(profs)}] #{p['rank']} {p['name']}  ({p.get('title', '')}) ---")
+        v2_tag = " [v2]" if is_v2(p) else " [v1]"
+        align = f" | alignment: {p['alignment_template']}" if p.get('alignment_template') else ""
+        print(f"\n--- [{i}/{len(profs)}] #{p['rank']} {p['name']}  ({p.get('title', '')}){v2_tag} ---")
         print(f"  email: {p.get('email', 'MISSING')}")
         print(f"  tier:  {p.get('tier', '?')}")
-        print(f"  likelihood: {p.get('response_likelihood', '?')}")
+        print(f"  likelihood: {p.get('response_likelihood', '?')}{align}")
         if p.get('notes'):
             print(f"  notes:")
             for n in p['notes']:
