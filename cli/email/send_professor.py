@@ -233,6 +233,10 @@ def filter_profs(profs: list, args: argparse.Namespace) -> list:
             continue
         if args.email and p.get('email', '').lower() != args.email.lower():
             continue
+        # SKIP'd profs (Emeritus, Consulting, etc.) are filtered out by
+        # default. Use --include-missing to override.
+        if p.get('is_skipped') and not args.include_missing:
+            continue
         if p.get('email') in (None, '', 'TBD', 'UNKNOWN'):
             if not args.include_missing:
                 continue
@@ -251,12 +255,20 @@ def preview(yaml_path: Path, profs: list, common: dict, args: argparse.Namespace
 
     # Categorise profs by what filter will remove them
     messaged = set() if (args and args.force) else _read_messaged_csv()
-    tbd = [p for p in profs if p.get('email') in (None, '', 'TBD', 'UNKNOWN') and not (args and args.include_missing)]
+    skipped_flag = [p for p in profs if p.get('is_skipped') and not (args and args.include_missing)]
+    tbd = [p for p in profs if (p.get('email') in (None, '', 'TBD', 'UNKNOWN')
+                             and not (args and args.include_missing)
+                             and not p.get('is_skipped'))]
     in_csv = [p for p in profs if p.get('email', '').lower() in messaged and not (args and args.force)]
-    eligible = [p for p in profs if p.get('email', '').lower() not in messaged
-                and p.get('email') not in (None, '', 'TBD', 'UNKNOWN')]
+    eligible = [p for p in profs if (p.get('email', '').lower() not in messaged
+                                      and p.get('email') not in (None, '', 'TBD', 'UNKNOWN')
+                                      and not p.get('is_skipped'))]
 
     print(f"Total in YAML: {len(profs)}")
+    if skipped_flag:
+        print(f"  {len(skipped_flag)} filtered (marked SKIP in doc — Emeritus / Consulting / etc.) — won't be sent:")
+        for p in skipped_flag:
+            print(f"    #{p['rank']:>2}  {p['name']:<28}  email={p.get('email') or '(empty)'}  [use --include-missing to send anyway]")
     if tbd:
         print(f"  {len(tbd)} filtered (missing email: TBD/UNKNOWN) — won't be sent:")
         for p in tbd:
@@ -271,7 +283,9 @@ def preview(yaml_path: Path, profs: list, common: dict, args: argparse.Namespace
 
     for i, p in enumerate(profs, 1):
         skip_tag = ""
-        if p.get('email', '').lower() in messaged and not (args and args.force):
+        if p.get('is_skipped') and not (args and args.include_missing):
+            skip_tag = "  [SKIP — marked SKIP in doc (Emeritus/Consulting)]"
+        elif p.get('email', '').lower() in messaged and not (args and args.force):
             skip_tag = "  [SKIP — already in already_messaged.csv]"
         subject, body = render_email(p, common)
         v2_tag = " [v2]" if is_v2(p) else " [v1]"
@@ -446,9 +460,14 @@ def send(yaml_path: Path, profs: list, common: dict, args: argparse.Namespace) -
     from seleniumbase import SB
 
     # Filter out already-messaged (in data/already_messaged.csv) unless --force
+    # Also filter out profs marked SKIP in the YAML (Emeritus/Consulting)
+    # unless --include-missing
     sent = set() if args.force else _read_messaged_csv()
-    to_send = [p for p in profs if (p.get('email') or '').lower() not in sent]
-    skipped = [p for p in profs if (p.get('email') or '').lower() in sent]
+    to_send = [p for p in profs
+               if (p.get('email') or '').lower() not in sent
+               and (not p.get('is_skipped') or args.include_missing)
+               and (p.get('email') or '').lower() not in {'tbd', ''}]
+    skipped = [p for p in profs if p not in to_send]
 
     print(f"\nYAML: {yaml_path}")
     print(f"Total profs matching filter: {len(profs)}")
@@ -617,7 +636,9 @@ def main() -> None:
         return
 
     if args.preview or args.dry_run:
-        preview(args.yaml, profs, common, args)
+        # Pass the unfiltered list so preview can categorize the SKIP'd
+        # and missing-email profs separately.
+        preview(args.yaml, data['professors'], common, args)
     else:
         send(args.yaml, profs, common, args)
 
